@@ -39,6 +39,8 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
     
     // @TODO store blocknumber here instead of bool
     mapping(uint256 => mapping(uint256 => bool)) public leafHistory; // index => leafValue => bool
+    // the leafTimeStamp of the value that is in the giga tree now, see updateLeaf. A new leaf starts at 0
+    mapping(uint256 => uint256) public leafTimeStamps; // index => leafTimeStamp
 
     mapping(uint256 => address) public indexPerOwner;
     mapping(uint256 => address) public indexPerUpdater;
@@ -100,30 +102,58 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
         return (_root, _index);
     }
 
-    function updateLeaf(uint256 _value, uint256 _index) public override returns (uint256 _root) {
-        // TODO add param names something like "_valueTimeStamp" and check that only the most recent index is added
-        // but do store it in `leafHistory[_index][_value] = true;` for syncTree users
-        // this is so you can ensure your leaf is always the most recent message, ex all adapters use it to pass the block number
-        // TODO also emit that in the event
-        // Maybe we can call "_valueTimeStamp" l2BlockNumber but that is technically incorrect since gigaBridge can be used with L2
+    /**
+     * @param _leafTimeStamp: a number that says how recent `_value` is. It can be any kind of stamp, the updater picks:
+     * unix time, a block number, a counter, etc.
+     * A `_value` with a lower leafTimeStamp than the leaf has now is stale: it does not stay in the giga tree, but a
+     * sync tree can use it. The same leafTimeStamp is not stale, so pass the same one every time if you have no such
+     * number. ex: always 0, then every update goes in
+     * @return _root the root the giga tree has after this call. For a stale `_value` that is the root it had before
+     */
+    function updateLeaf(uint256 _value, uint256 _index, uint256 _leafTimeStamp) public override returns (uint256 _root) {
         require(indexPerUpdater[_index] == msg.sender, "msg.sender is not an authorized updater for this _index");
 
+        bool _isStale = _leafTimeStamp < leafTimeStamps[_index];
+        if (_isStale) {
+            // a stale leaf goes in the tree, and the current leaf is put back right after it. So the whole update is
+            // done twice. That way the imt lib emits its normal events for both, and js can sync it like any update.
+            // This can be optimized away by replaying those events here and storing the state in a very custom way.
+            // Not chosen: that makes maintaining GigaBridge together with updates of the skinny/fat imt libs a
+            // nightmare.
+            uint256 _currentValue = gigaTree.leaves[_index];
+            // the root in between is a SYNC_ROOT: it holds a leaf that was already old when it got here
+            _updateLeaf(_value, _index, RootType.SYNC_ROOT);
+            _root = _updateLeaf(_currentValue, _index, RootType.GIGA_ROOT);
+        } else {
+            leafTimeStamps[_index] = _leafTimeStamp;
+            _root = _updateLeaf(_value, _index, RootType.GIGA_ROOT);
+        }
+    }
+
+    /// @dev puts `_value` in the giga tree and in leafHistory, and the root that gives in rootHistory as `_rootType`
+    function _updateLeaf(uint256 _value, uint256 _index, RootType _rootType) internal returns (uint256 _root) {
         // update leaf
         (_root,) = FatIMTPoseidon2WriteStorage.update(gigaTree, _value, _index);
         leafHistory[_index][_value] = true;
         // TODO remove
 
         // update root
-        rootHistory[_root] = RootData({
-            rootType: RootType.GIGA_ROOT,
-            treeSize: gigaTree.treeData.size,
-            treeDepth: gigaTree.treeData.depth
-        });
+        // a GIGA_ROOT always goes in. A SYNC_ROOT only when the root is new, so a giga root never becomes a sync root
+        if (_rootType == RootType.GIGA_ROOT || rootHistory[_root].rootType == RootType.NOT_A_ROOT) {
+            rootHistory[_root] = RootData({
+                rootType: _rootType,
+                treeSize: gigaTree.treeData.size,
+                treeDepth: gigaTree.treeData.depth
+            });
+        }
         // TODO add NewRoot to skinny and fat?
-        return _root;
     }
 
     function createNewSyncTree(uint256[] calldata _leafsValues, uint256[] calldata _leafsIndexes) public {
+        if (_leafsValues.length != _leafsIndexes.length) {
+            revert LeafsLengthMismatch(_leafsValues.length, _leafsIndexes.length);
+        }
+
         uint256 _nextLeafIndex = 0; // the index the next inserted leaf lands on, ex: 0 on an empty tree
         uint256 _runStart = 0; // where the run of consecutive leafs we are gathering starts in _leafsValues
         for (uint256 i = 0; i < _leafsValues.length; i++) {
@@ -131,6 +161,8 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
             uint256 leafValue = _leafsValues[i];
             // you cant just make something up
             require(leafHistory[leafIndex][leafValue], "one or more leaf values never existed at provided index.");
+            // indexes have to go up, so every leaf lands on its own index. This also catches the same index twice
+            if (leafIndex < _nextLeafIndex) revert LeafIndexNotAscending(leafIndex, _nextLeafIndex);
             // detect if there is a gap, insert all leaves before the gap, then fill the gap with zeros with insertManyRepeated
             if (leafIndex > _nextLeafIndex) {
                 // check if there are consecutive leaves to insert before we fill the gap

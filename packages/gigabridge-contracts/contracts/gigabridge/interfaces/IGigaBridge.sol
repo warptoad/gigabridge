@@ -16,6 +16,11 @@ interface IGigaBridge {
     }
     /// @dev thrown by the fat/skinny tree resolvers when asked for an id that is neither tree
     error UnknownTreeId(uint256 treeId);
+    /// @dev createNewSyncTree: `leafIndex` is not higher than the index before it, `minLeafIndex` is the lowest it
+    /// could have been. ex: [3, 3] and [5, 2]
+    error LeafIndexNotAscending(uint256 leafIndex, uint256 minLeafIndex);
+    /// @dev createNewSyncTree: got another amount of values than indexes
+    error LeafsLengthMismatch(uint256 leafsValues, uint256 leafsIndexes);
 
     event LeafRegistered(address indexed owner, address indexed updater, uint256 indexed index);
     //event NewSyncTree(uint256[] leafValues, uint256[] leafIndexes);
@@ -38,7 +43,7 @@ interface IGigaBridge {
 
     // functions
     function registerNewLeaf(uint256 _value, address _owner, address _updater) external returns (uint256 _root, uint256 _index);
-    function updateLeaf(uint256 _value, uint256 _index) external returns (uint256 _root);
+    function updateLeaf(uint256 _value, uint256 _index, uint256 _leafTimeStamp) external returns (uint256 _root);
     function transferOwnerOfLeafIndex(uint256 _index, address _newOwner) external;
     function setUpdaterOfLeafIndex(uint256 _index, address _newUpdater) external;
 
@@ -47,5 +52,6 @@ interface IGigaBridge {
     // function syncTreesData(uint256 _syncTreeIndex) external view returns (uint256 nextLeafIndex, uint256 nextPendingLeafsIndex, uint256 pendingLeafIndexLength, uint256 creationBlock);
     function indexPerOwner(uint256 _index) external view returns (address);
     function indexPerUpdater(uint256 _index) external view returns (address);
+    function leafTimeStamps(uint256 _index) external view returns (uint256);
     // function rootHistory(uint256 _root) external view returns (RootData storage);
 }
