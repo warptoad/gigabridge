@@ -53,5 +53,6 @@ interface IGigaBridge {
     function indexPerOwner(uint256 _index) external view returns (address);
     function indexPerUpdater(uint256 _index) external view returns (address);
     function leafTimeStamps(uint256 _index) external view returns (uint256);
-    // function rootHistory(uint256 _root) external view returns (RootData storage);
+    // the fields of RootData. A root that never existed gives NOT_A_ROOT and zeros
+    function rootHistory(uint256 _root) external view returns (RootType rootType, uint256 treeSize, uint256 treeDepth);
 }

@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+import {AdapterCoreL2} from "../adapters/AdapterCoreL2.sol";
+
+/// @dev Test-only L2 half of an adapter, see MockAdapterL1 for the other half. There is no rollup here: a message to
+/// L1 is only an event, and a message from L1 is handed in by `relayer`, a test account that plays the rollup.
+/// ex: MockAdapterL1 on L1 emits `GigaRootToL2` -> relayer calls `mockGigaRootFromL1` here with those 2 values
+contract MockAdapterL2 is AdapterCoreL2 {
+    /// @notice the only address that can hand in a message. A real rollup adapter checks that `l1Adapter` sent it
+    address public immutable relayer;
+
+    /// @notice the message to the L1 half, the relayer hands these 4 values to `MockAdapterL1.mockGigaLeafFromL2`
+    event GigaLeafToL1(uint256 gigaLeaf, uint256 gigaIndex, uint256 leafTimeStamp, address l2Sender);
+
+    error OnlyRelayer(address inCorrectCaller);
+
+    constructor(address _initializer, address _relayer) AdapterCoreL2(_initializer) {
+        relayer = _relayer;
+    }
+
+    function _sendGigaLeafToL1(
+        uint256 _gigaLeaf,
+        uint256 _gigaIndex,
+        uint256 _leafTimeStamp,
+        address _l2Sender
+    ) internal override {
+        emit GigaLeafToL1(_gigaLeaf, _gigaIndex, _leafTimeStamp, _l2Sender);
+    }
+
+    function mockGigaRootFromL1(uint256 _gigaRoot, uint256 _treeSize) external {
+        if (msg.sender != relayer) revert OnlyRelayer(msg.sender);
+        _receiveGigaRoot(_gigaRoot, _treeSize);
+    }
+
+    function mockMessageFromL1(address _l1Sender, address _target, bytes calldata _data) external {
+        if (msg.sender != relayer) revert OnlyRelayer(msg.sender);
+        _receiveMessage(_l1Sender, _target, _data);
+    }
+}
