@@ -3,20 +3,23 @@ pragma solidity ^0.8.28;
 
 import {IGigaAdapter} from "./interfaces/IGigaAdapter.sol";
 import {IGigaRootReceiver} from "./interfaces/IGigaRootReceiver.sol";
+import {ISyncRootReceiver} from "./interfaces/ISyncRootReceiver.sol";
 import {IMessageReceiver} from "./interfaces/IMessageReceiver.sol";
+import {IGigaBridge} from "../gigabridge/interfaces/IGigaBridge.sol";
 
 /**
  * @title AdapterCoreL2
  * @notice the L2 half of the adapter of one L2, see AdapterCoreL1 for the other half. It is the `gigaAdapter` of the
  * Warptoad on that L2, and of any other contract there that has a leaf in the giga tree:
  *   - `updateLeaf` sends a giga leaf to the L1 half
- *   - the giga roots that arrive from the L1 half are kept here, `pushGigaRoot` hands them out
+ *   - the roots that arrive from the L1 half are kept here in `rootHistory`, `pushGigaRoot` and `pushSyncRoot`
+ *     hand them out
  *   - a message someone sent on L1 is handed to its target, see `_receiveMessage`
  * It knows nothing about the contracts that use it, ex it has never heard of Warptoad.
  * Everything is in here except how the rollup passes messages, since that is different per rollup.
  * A rollup adapter inherits this and:
  *   - implements `_sendGigaLeafToL1`
- *   - calls `_receiveGigaRoot` or `_receiveMessage` when a message from L1 arrives, after it checked that `l1Adapter`
+ *   - calls `_receiveRoot` or `_receiveMessage` when a message from L1 arrives, after it checked that `l1Adapter`
  *     sent it
  */
 abstract contract AdapterCoreL2 is IGigaAdapter {
@@ -24,9 +27,9 @@ abstract contract AdapterCoreL2 is IGigaAdapter {
     address public immutable initializer;
     /// @notice the other half on L1, the only sender a message is accepted from. Zero until `initialize`
     address public l1Adapter;
-    /// @notice every giga root that arrived from L1, with the amount of leaves the giga tree had at that root.
-    /// 0 = never arrived
-    mapping(uint256 gigaRoot => uint256 treeSize) public gigaRoots;
+    /// @notice every root that arrived from L1, with its type and the amount of leaves the tree had at that root.
+    /// Same as `GigaBridge.rootHistory`, but only the roots that were sent here. NOT_A_ROOT = never arrived
+    mapping(uint256 root => IGigaBridge.RootData) public override rootHistory;
 
     error OnlyInitializer(address inCorrectCaller);
     error AlreadyInitialized();
@@ -58,23 +61,39 @@ abstract contract AdapterCoreL2 is IGigaAdapter {
         _sendGigaLeafToL1(_gigaLeaf, _gigaIndex, _leafTimeStamp, msg.sender);
     }
 
-    /// @notice gives a giga root that arrived here to `_receiver`. Anyone can call this, for any receiver.
-    /// Nobody gets a giga root by itself when it arrives, this half does not know who wants them
+    /// @notice gives a giga root that arrived here to `_receiver`, with its size. Anyone can call this, for any
+    /// receiver. Nobody gets a root by itself when it arrives, this half does not know who wants them
     function pushGigaRoot(address _receiver, uint256 _gigaRoot) external {
-        uint256 _treeSize = gigaRoots[_gigaRoot];
-        if (_treeSize == 0) revert UnknownGigaRoot(_gigaRoot);
-        IGigaRootReceiver(_receiver).receiveGigaRoot(_gigaRoot, _treeSize);
+        IGigaBridge.RootData memory _rootData = rootHistory[_gigaRoot];
+        if (_rootData.rootType != IGigaBridge.RootType.GIGA_ROOT) revert UnknownGigaRoot(_gigaRoot);
+        IGigaRootReceiver(_receiver).receiveGigaRoot(_gigaRoot, _rootData.treeSize);
+    }
+
+    /// @notice gives a sync root that arrived here to `_receiver`, with its size. Anyone can call this, for any
+    /// receiver
+    function pushSyncRoot(address _receiver, uint256 _syncRoot) external {
+        IGigaBridge.RootData memory _rootData = rootHistory[_syncRoot];
+        if (_rootData.rootType != IGigaBridge.RootType.SYNC_ROOT) revert UnknownSyncRoot(_syncRoot);
+        ISyncRootReceiver(_receiver).receiveSyncRoot(_syncRoot, _rootData.treeSize);
     }
 
     /**
-     * @dev stores a giga root from L1. The rollup adapter calls this when that message from L1 arrives, and it has to
-     * check first that `l1Adapter` sent it
-     * @param _gigaRoot: a root of the giga tree
-     * @param _treeSize: amount of leaves the giga tree had when `_gigaRoot` was its root
+     * @dev stores a root from L1. The rollup adapter calls this when that message from L1 arrives, and it has to
+     * check first that `l1Adapter` sent it.
+     * A giga root stays a giga root, same as in GigaBridge. ex: a root is sent as a sync root, becomes a giga root on
+     * L1 and is sent again. If the rollup delivers the second message first, the first one changes nothing
+     * @param _root: a root from `GigaBridge.rootHistory`
+     * @param _rootType: GIGA_ROOT or SYNC_ROOT
+     * @param _treeSize: amount of leaves the tree had when `_root` was its root
      */
-    function _receiveGigaRoot(uint256 _gigaRoot, uint256 _treeSize) internal {
+    function _receiveRoot(uint256 _root, IGigaBridge.RootType _rootType, uint256 _treeSize) internal {
         if (l1Adapter == address(0)) revert NotInitialized();
-        gigaRoots[_gigaRoot] = _treeSize;
+        if (
+            _rootType == IGigaBridge.RootType.GIGA_ROOT ||
+            rootHistory[_root].rootType == IGigaBridge.RootType.NOT_A_ROOT
+        ) {
+            rootHistory[_root] = IGigaBridge.RootData({rootType: _rootType, treeSize: _treeSize});
+        }
     }
 
     /**

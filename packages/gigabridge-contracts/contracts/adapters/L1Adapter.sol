@@ -4,6 +4,7 @@ pragma solidity ^0.8.28;
 import {IGigaBridge} from "../gigabridge/interfaces/IGigaBridge.sol";
 import {IGigaAdapter} from "./interfaces/IGigaAdapter.sol";
 import {IGigaRootReceiver} from "./interfaces/IGigaRootReceiver.sol";
+import {ISyncRootReceiver} from "./interfaces/ISyncRootReceiver.sol";
 import {IMessageReceiver} from "./interfaces/IMessageReceiver.sol";
 import {AdapterLeaves} from "./AdapterLeaves.sol";
 
@@ -34,18 +35,28 @@ contract L1Adapter is AdapterLeaves, IGigaAdapter {
         _updateLeaf(_gigaLeaf, _gigaIndex, _leafTimeStamp, msg.sender);
     }
 
-    /**
-     * @notice gives `_receiver` a root the giga tree has or had, and its size. Anyone can call this, for any receiver
-     * TODO also give sync roots, once the sync tree in GigaBridge puts every leaf at its own index
-     */
+    /// @notice straight from GigaBridge, it is on the same chain
+    function rootHistory(uint256 _root) public view returns (IGigaBridge.RootType rootType, uint256 treeSize) {
+        return gigaBridge.rootHistory(_root);
+    }
+
+    /// @notice gives `_receiver` a root the giga tree has or had, and its size. Anyone can call this, for any receiver
     function pushGigaRoot(address _receiver, uint256 _gigaRoot) external {
-        (IGigaBridge.RootType _rootType, uint256 _treeSize, ) = gigaBridge.rootHistory(_gigaRoot);
+        (IGigaBridge.RootType _rootType, uint256 _treeSize) = rootHistory(_gigaRoot);
         if (_rootType != IGigaBridge.RootType.GIGA_ROOT) revert UnknownGigaRoot(_gigaRoot);
         IGigaRootReceiver(_receiver).receiveGigaRoot(_gigaRoot, _treeSize);
     }
 
+    /// @notice gives `_receiver` a sync root from GigaBridge, and its size. Anyone can call this, for any receiver
+    function pushSyncRoot(address _receiver, uint256 _syncRoot) external {
+        (IGigaBridge.RootType _rootType, uint256 _treeSize) = rootHistory(_syncRoot);
+        if (_rootType != IGigaBridge.RootType.SYNC_ROOT) revert UnknownSyncRoot(_syncRoot);
+        ISyncRootReceiver(_receiver).receiveSyncRoot(_syncRoot, _treeSize);
+    }
+
     /// @notice on L1 a message is one call: `_target` gets it right away, in the same tx. Anyone can call this.
-    /// It always calls `receiveMessage`, so a message can never be mistaken for a giga root from `pushGigaRoot`
+    /// It always calls `receiveMessage`, so a message can never be mistaken for a root from `pushGigaRoot` or
+    /// `pushSyncRoot`
     function sendMessage(address _target, bytes calldata _data) external payable {
         if (msg.value != 0) revert NoFeeOnL1();
         IMessageReceiver(_target).receiveMessage(msg.sender, _data);

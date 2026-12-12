@@ -75,66 +75,62 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
         return FatIMTPoseidon2Read.root(gigaTree.treeData);
     }
 
-    function registerNewLeaf(uint256 _value, address _owner, address _updater)
+    function registerNewLeaf(uint256 _gigaLeaf, address _owner, address _updater)
         public
         override
         returns (uint256, uint256)
     {
         // insert leaf
-        (uint256 _root, uint256 _index) = FatIMTPoseidon2WriteStorage.insert(gigaTree, _value);
-        leafHistory[_index][_value] = true;
+        (uint256 _root, uint256 _gigaIndex) = FatIMTPoseidon2WriteStorage.insert(gigaTree, _gigaLeaf);
+        leafHistory[_gigaIndex][_gigaLeaf] = true;
         // TODO remove
-        emit LeafRegistered(_owner, _updater, _index);
+        emit LeafRegistered(_owner, _updater, _gigaIndex);
 
         // track owner ship
-        indexPerOwner[_index] = _owner;
-        indexPerUpdater[_index] = _updater;
-
-        // fat-imt grows its depth on insert, just mirror it
-        // uint256 _gigaRootDepth = gigaTree.treeData.depth;
+        indexPerOwner[_gigaIndex] = _owner;
+        indexPerUpdater[_gigaIndex] = _updater;
 
         // update root
         rootHistory[_root] = RootData({
             rootType: RootType.GIGA_ROOT,
-            treeSize: gigaTree.treeData.size,
-            treeDepth: gigaTree.treeData.depth
+            treeSize: gigaTree.treeData.size
         });
-        return (_root, _index);
+        return (_root, _gigaIndex);
     }
 
     /**
-     * @param _leafTimeStamp: a number that says how recent `_value` is. It can be any kind of stamp, the updater picks:
-     * unix time, a block number, a counter, etc.
-     * A `_value` with a lower leafTimeStamp than the leaf has now is stale: it does not stay in the giga tree, but a
-     * sync tree can use it. The same leafTimeStamp is not stale, so pass the same one every time if you have no such
-     * number. ex: always 0, then every update goes in
-     * @return _root the root the giga tree has after this call. For a stale `_value` that is the root it had before
+     * @param _leafTimeStamp: a number that says how recent `_gigaLeaf` is. It can be any kind of stamp, the updater
+     * picks: unix time, a block number, a counter, etc.
+     * A `_gigaLeaf` with a lower leafTimeStamp than the leaf has now is stale: it does not stay in the giga tree, but
+     * a sync tree can use it. The same leafTimeStamp is not stale, so pass the same one every time if you have no
+     * such number. ex: always 0, then every update goes in
+     * @return _root the root the giga tree has after this call. For a stale `_gigaLeaf` that is the root it had before
      */
-    function updateLeaf(uint256 _value, uint256 _index, uint256 _leafTimeStamp) public override returns (uint256 _root) {
-        require(indexPerUpdater[_index] == msg.sender, "msg.sender is not an authorized updater for this _index");
+    function updateLeaf(uint256 _gigaLeaf, uint256 _gigaIndex, uint256 _leafTimeStamp) public override returns (uint256 _root) {
+        require(indexPerUpdater[_gigaIndex] == msg.sender, "msg.sender is not an authorized updater for this _gigaIndex");
 
-        bool _isStale = _leafTimeStamp < leafTimeStamps[_index];
+        bool _isStale = _leafTimeStamp < leafTimeStamps[_gigaIndex];
         if (_isStale) {
             // a stale leaf goes in the tree, and the current leaf is put back right after it. So the whole update is
             // done twice. That way the imt lib emits its normal events for both, and js can sync it like any update.
             // This can be optimized away by replaying those events here and storing the state in a very custom way.
             // Not chosen: that makes maintaining GigaBridge together with updates of the skinny/fat imt libs a
             // nightmare.
-            uint256 _currentValue = gigaTree.leaves[_index];
+            uint256 _currentGigaLeaf = gigaTree.leaves[_gigaIndex];
             // the root in between is a SYNC_ROOT: it holds a leaf that was already old when it got here
-            _updateLeaf(_value, _index, RootType.SYNC_ROOT);
-            _root = _updateLeaf(_currentValue, _index, RootType.GIGA_ROOT);
+            _updateLeaf(_gigaLeaf, _gigaIndex, RootType.SYNC_ROOT);
+            _root = _updateLeaf(_currentGigaLeaf, _gigaIndex, RootType.GIGA_ROOT);
         } else {
-            leafTimeStamps[_index] = _leafTimeStamp;
-            _root = _updateLeaf(_value, _index, RootType.GIGA_ROOT);
+            leafTimeStamps[_gigaIndex] = _leafTimeStamp;
+            _root = _updateLeaf(_gigaLeaf, _gigaIndex, RootType.GIGA_ROOT);
         }
     }
 
-    /// @dev puts `_value` in the giga tree and in leafHistory, and the root that gives in rootHistory as `_rootType`
-    function _updateLeaf(uint256 _value, uint256 _index, RootType _rootType) internal returns (uint256 _root) {
+    /// @dev puts `_gigaLeaf` in the giga tree and in leafHistory, and the root that gives in rootHistory as `_rootType`
+    function _updateLeaf(uint256 _gigaLeaf, uint256 _gigaIndex, RootType _rootType) internal returns (uint256 _root) {
         // update leaf
-        (_root,) = FatIMTPoseidon2WriteStorage.update(gigaTree, _value, _index);
-        leafHistory[_index][_value] = true;
+        (_root,) = FatIMTPoseidon2WriteStorage.update(gigaTree, _gigaLeaf, _gigaIndex);
+        leafHistory[_gigaIndex][_gigaLeaf] = true;
         // TODO remove
 
         // update root
@@ -142,8 +138,7 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
         if (_rootType == RootType.GIGA_ROOT || rootHistory[_root].rootType == RootType.NOT_A_ROOT) {
             rootHistory[_root] = RootData({
                 rootType: _rootType,
-                treeSize: gigaTree.treeData.size,
-                treeDepth: gigaTree.treeData.depth
+                treeSize: gigaTree.treeData.size
             });
         }
         // TODO add NewRoot to skinny and fat?
@@ -197,20 +192,19 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
         if (rootHistory[_root].rootType == RootType.NOT_A_ROOT) {
             rootHistory[_root] = RootData({
                 rootType: RootType.SYNC_ROOT,
-                treeSize: syncTree.size,
-                treeDepth: syncTree.depth
+                treeSize: syncTree.size
             });
-        } 
-        // else { it's already in there, same root same depth and size, just a GIGA_ROOT instead }
+        }
+        // else { it's already in there, same root and size, just a GIGA_ROOT instead }
     }
 
-    function transferOwnerOfLeafIndex(uint256 _index, address _newOwner) public override {
-        require(indexPerOwner[_index] == msg.sender, "msg.sender is not the owner this _index");
-        indexPerOwner[_index] = _newOwner;
+    function transferOwnerOfLeafIndex(uint256 _gigaIndex, address _newOwner) public override {
+        require(indexPerOwner[_gigaIndex] == msg.sender, "msg.sender is not the owner this _gigaIndex");
+        indexPerOwner[_gigaIndex] = _newOwner;
     }
 
-    function setUpdaterOfLeafIndex(uint256 _index, address _newUpdater) public override {
-        require(indexPerOwner[_index] == msg.sender, "msg.sender is not the owner this _index");
-        indexPerUpdater[_index] = _newUpdater;
+    function setUpdaterOfLeafIndex(uint256 _gigaIndex, address _newUpdater) public override {
+        require(indexPerOwner[_gigaIndex] == msg.sender, "msg.sender is not the owner this _gigaIndex");
+        indexPerUpdater[_gigaIndex] = _newUpdater;
     }
 }

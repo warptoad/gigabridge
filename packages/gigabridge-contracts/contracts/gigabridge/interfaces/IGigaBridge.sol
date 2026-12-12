@@ -37,22 +37,21 @@ interface IGigaBridge {
 
     struct RootData {
         RootType rootType;
-        uint256 treeSize;
-        uint256 treeDepth;
+        uint256 treeSize; // amount of leaves. The depth of the tree follows from it: the smallest where 2^depth >= treeSize
     }
 
     // functions
-    function registerNewLeaf(uint256 _value, address _owner, address _updater) external returns (uint256 _root, uint256 _index);
-    function updateLeaf(uint256 _value, uint256 _index, uint256 _leafTimeStamp) external returns (uint256 _root);
-    function transferOwnerOfLeafIndex(uint256 _index, address _newOwner) external;
-    function setUpdaterOfLeafIndex(uint256 _index, address _newUpdater) external;
+    function registerNewLeaf(uint256 _gigaLeaf, address _owner, address _updater) external returns (uint256 _root, uint256 _gigaIndex);
+    function updateLeaf(uint256 _gigaLeaf, uint256 _gigaIndex, uint256 _leafTimeStamp) external returns (uint256 _root);
+    function transferOwnerOfLeafIndex(uint256 _gigaIndex, address _newOwner) external;
+    function setUpdaterOfLeafIndex(uint256 _gigaIndex, address _newUpdater) external;
 
     // state
     function gigaRoot() external view returns (uint256);
     // function syncTreesData(uint256 _syncTreeIndex) external view returns (uint256 nextLeafIndex, uint256 nextPendingLeafsIndex, uint256 pendingLeafIndexLength, uint256 creationBlock);
-    function indexPerOwner(uint256 _index) external view returns (address);
-    function indexPerUpdater(uint256 _index) external view returns (address);
-    function leafTimeStamps(uint256 _index) external view returns (uint256);
-    // the fields of RootData. A root that never existed gives NOT_A_ROOT and zeros
-    function rootHistory(uint256 _root) external view returns (RootType rootType, uint256 treeSize, uint256 treeDepth);
+    function indexPerOwner(uint256 _gigaIndex) external view returns (address);
+    function indexPerUpdater(uint256 _gigaIndex) external view returns (address);
+    function leafTimeStamps(uint256 _gigaIndex) external view returns (uint256);
+    // the fields of RootData. A root that never existed gives NOT_A_ROOT and 0
+    function rootHistory(uint256 _root) external view returns (RootType rootType, uint256 treeSize);
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import {IGigaBridge} from "../gigabridge/interfaces/IGigaBridge.sol";
 import {AdapterLeaves} from "./AdapterLeaves.sol";
 
 /**
@@ -9,12 +10,12 @@ import {AdapterLeaves} from "./AdapterLeaves.sol";
  * to GigaBridge from that L2:
  *   - leaves for contracts on the L2 are registered here, see AdapterLeaves
  *   - a giga leaf that arrives from the L2 half goes into the giga tree, if the updater of that leaf sent it
- *   - giga roots are sent to the L2 half
+ *   - roots from `GigaBridge.rootHistory` are sent to the L2 half, giga roots and sync roots
  *   - anyone can send a message to a contract on the L2, see `sendMessage`
  * It knows nothing about the contracts that use it, ex it has never heard of Warptoad.
  * Everything is in here except how the rollup passes messages, since that is different per rollup.
  * A rollup adapter inherits this and:
- *   - implements `_sendGigaRootToL2` and `_sendMessageToL2`
+ *   - implements `_sendRootToL2` and `_sendMessageToL2`
  *   - calls `_receiveGigaLeaf` when a message from the L2 arrives, after it checked that `l2Adapter` sent it
  */
 abstract contract AdapterCoreL1 is AdapterLeaves {
@@ -26,6 +27,7 @@ abstract contract AdapterCoreL1 is AdapterLeaves {
     error OnlyInitializer(address inCorrectCaller);
     error AlreadyInitialized();
     error NotInitialized();
+    error UnknownRoot(uint256 root);
 
     /**
      * @param _gigaBridge: GigaBridge on this chain
@@ -43,16 +45,23 @@ abstract contract AdapterCoreL1 is AdapterLeaves {
     }
 
     /**
-     * @notice sends the root the giga tree has right now to the L2 half, with its size. Anyone can call this.
+     * @notice sends the root the giga tree has right now to the L2 half, with its type and size. Anyone can call this.
      * payable because most rollups want a fee for an L1 -> L2 message, the rollup adapter takes it from msg.value
-     * TODO also send sync roots, once the sync tree in GigaBridge puts every leaf at its own index
-     * TODO (jimjim) should later be able to send any old gigaRoot or syncRoot (warptoad is cool with either syncRoot or gigaRoot, but other contracts might not want that so make sendSyncRoot)
      */
     function sendGigaRoot() external payable {
+        sendRoot(gigaBridge.gigaRoot());
+    }
+
+    /**
+     * @notice sends any root from `GigaBridge.rootHistory` to the L2 half, with its type and size: an old giga root,
+     * or a sync root. Anyone can call this.
+     * The type goes along, so the L2 half knows if `pushGigaRoot` or `pushSyncRoot` hands it out
+     */
+    function sendRoot(uint256 _root) public payable {
         if (l2Adapter == address(0)) revert NotInitialized();
-        uint256 _gigaRoot = gigaBridge.gigaRoot();
-        (, uint256 _treeSize, ) = gigaBridge.rootHistory(_gigaRoot);
-        _sendGigaRootToL2(_gigaRoot, _treeSize);
+        (IGigaBridge.RootType _rootType, uint256 _treeSize) = gigaBridge.rootHistory(_root);
+        if (_rootType == IGigaBridge.RootType.NOT_A_ROOT) revert UnknownRoot(_root);
+        _sendRootToL2(_root, _rootType, _treeSize);
     }
 
     /// @notice the L2 half calls `IMessageReceiver(_target).receiveMessage(msg.sender, _data)` on the L2.
@@ -83,8 +92,8 @@ abstract contract AdapterCoreL1 is AdapterLeaves {
         _updateLeaf(_gigaLeaf, _gigaIndex, _leafTimeStamp, _l2Sender);
     }
 
-    /// @dev sends these 2 values to `l2Adapter`, so its `_receiveGigaRoot` gets called with them
-    function _sendGigaRootToL2(uint256 _gigaRoot, uint256 _treeSize) internal virtual;
+    /// @dev sends these 3 values to `l2Adapter`, so its `_receiveRoot` gets called with them
+    function _sendRootToL2(uint256 _root, IGigaBridge.RootType _rootType, uint256 _treeSize) internal virtual;
 
     /// @dev sends these 3 values to `l2Adapter`, so its `_receiveMessage` gets called with them
     function _sendMessageToL2(address _l1Sender, address _target, bytes calldata _data) internal virtual;
