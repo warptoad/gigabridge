@@ -124,7 +124,7 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
     }
 
     function createNewSyncTree(uint256[] calldata _leafsValues, uint256[] calldata _leafsIndexes) public {
-        uint256 _prevLeafIndex = 0;
+        uint256 _nextLeafIndex = 0; // the index the next inserted leaf lands on, ex: 0 on an empty tree
         uint256 _runStart = 0; // where the run of consecutive leafs we are gathering starts in _leafsValues
         for (uint256 i = 0; i < _leafsValues.length; i++) {
             uint256 leafIndex = _leafsIndexes[i];
@@ -132,7 +132,7 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
             // you cant just make something up
             require(leafHistory[leafIndex][leafValue], "one or more leaf values never existed at provided index.");
             // detect if there is a gap, insert all leaves before the gap, then fill the gap with zeros with insertManyRepeated
-            if (leafIndex > _prevLeafIndex + 1) {
+            if (leafIndex > _nextLeafIndex) {
                 // check if there are consecutive leaves to insert before we fill the gap
                 if (i - _runStart > 1) {
                     SkinnyIMTPoseidon2WriteEvent.insertMany(syncTree, _leafsValues[_runStart:i]);
@@ -143,9 +143,9 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
                 _runStart = i;
 
                 // fill our gap
-                SkinnyIMTPoseidon2WriteEvent.insertManyRepeated(syncTree, 0, leafIndex - _prevLeafIndex - 1);
+                SkinnyIMTPoseidon2WriteEvent.insertManyRepeated(syncTree, 0, leafIndex - _nextLeafIndex);
             }
-            _prevLeafIndex = leafIndex;
+            _nextLeafIndex = leafIndex + 1;
         }
 
         // insert last batch of leaves
