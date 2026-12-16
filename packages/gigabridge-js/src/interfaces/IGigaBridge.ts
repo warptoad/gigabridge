@@ -21,9 +21,12 @@ export interface GigaTreeWrite {
     insertLeaf(value: bigint, owner: Address, updater: Address, txOpts?: ViemTxOpts, syncOpts?: WriteSyncOpts): Promise<RegisterLeafResult>
     /**
      * Overwrites the gigaTree leaf at `index`. The connected wallet must be its registered updater.
+     * @param leafTimeStamp - how recent `value` is, the caller picks it. Any kind of stamp: unix time, a block number, a counter, etc.
+     * Lower than the stamp the leaf has now = stale: the tree does not change, `value` only lands in leafHistory so a syncTree can use it.
+     * The same stamp again overwrites, so always passing 0n works when you have no stamp.
      * @param txOpts - the usual viem tx options (`gas`, `nonce`, …), minus `account`/`chain`
      */
-    updateLeaf(value: bigint, index: bigint, txOpts?: ViemTxOpts, syncOpts?: WriteSyncOpts): Promise<RootResult>
+    updateLeaf(value: bigint, index: bigint, leafTimeStamp: bigint, txOpts?: ViemTxOpts, syncOpts?: WriteSyncOpts): Promise<RootResult>
     /**
      * Hands the right to update `index` to `newUpdater`. The connected wallet must be its owner.
      * @param txOpts - the usual viem tx options (`gas`, `nonce`, …), minus `account`/`chain`

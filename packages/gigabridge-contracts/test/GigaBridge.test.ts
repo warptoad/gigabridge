@@ -153,9 +153,10 @@ describe("gigaBridge", async function () {
             const { values, txHash: registerNewLeafTx } = await registerLeafs(2n ** 4n, alice)
 
             // make sure the sync gets the correct leafs even if they update
-            let updateLeafTx = (await gigaBridge.gigaTree.write.updateLeaf(420n, 2n)).txHash
-            updateLeafTx = (await gigaBridge.gigaTree.write.updateLeaf(69n, 2n)).txHash
-            updateLeafTx = (await gigaBridge.gigaTree.write.updateLeaf(420n, 1n)).txHash
+            // leafTimeStamp is 0n everywhere in this file: the same stamp again overwrites, so the last write wins
+            let updateLeafTx = (await gigaBridge.gigaTree.write.updateLeaf(420n, 2n, 0n)).txHash
+            updateLeafTx = (await gigaBridge.gigaTree.write.updateLeaf(69n, 2n, 0n)).txHash
+            updateLeafTx = (await gigaBridge.gigaTree.write.updateLeaf(420n, 1n, 0n)).txHash
             const expectedLeafs = [...values]
             expectedLeafs[2] = 69n     // last write of index 2 wins, the 420n before it is history
             expectedLeafs[1] = 420n
@@ -189,7 +190,7 @@ describe("gigaBridge", async function () {
 
             // the root right after the registers, before anything updates on top of it
             const rootBeforeUpdate = await gigaBridgeContract.read.gigaRoot()
-            const { txHash: updateTx, root: rootAfterUpdate } = await gigaBridge.gigaTree.write.updateLeaf(69n, 2n)
+            const { txHash: updateTx, root: rootAfterUpdate } = await gigaBridge.gigaTree.write.updateLeaf(69n, 2n, 0n)
 
             await gigaBridge.gigaTree.pinned.pinRoot(rootBeforeUpdate)
             assert.deepEqual(gigaBridge.gigaTree.pinned.leaves, values, "pinned gigaTree doesn't hold the leafs of the root it was pinned to")
@@ -210,7 +211,7 @@ describe("gigaBridge", async function () {
 
             await gigaBridge.gigaTree.write.changeLeafUpdater(index, bobAddress)
             gigaBridge.connectWallet(bob)
-            const { root } = await gigaBridge.gigaTree.write.updateLeaf(42n, index)
+            const { root } = await gigaBridge.gigaTree.write.updateLeaf(42n, index, 0n)
             assert.equal(root, await gigaBridgeContract.read.gigaRoot(), "update by the new updater didn't land onchain")
 
             gigaBridge.connectWallet(alice)
@@ -225,7 +226,7 @@ describe("gigaBridge", async function () {
             // `this` inside these is the object the getter returned, not the GigaBridge, so they only
             // work if the getter handed out bound methods
             const { index } = await gigaBridge.gigaTree.write.insertLeaf(0n, aliceAddress, aliceAddress)
-            const { root: rootAfterUpdate } = await gigaBridge.gigaTree.write.updateLeaf(69n, index)
+            const { root: rootAfterUpdate } = await gigaBridge.gigaTree.write.updateLeaf(69n, index, 0n)
 
             await gigaBridge.gigaTree.pinned.pinRoot(rootAfterUpdate)
             assert.deepEqual(gigaBridge.gigaTree.pinned.leaves, [69n], "pinRoot off the gigaTree getter didn't pin the tree")
@@ -241,7 +242,7 @@ describe("gigaBridge", async function () {
             await gigaBridge.gigaTree.pinned.pinRoot(rootBeforeUpdate)
             const pinnedAtOldRoot = gigaBridge.gigaTree.pinned
             // pinned isn't copied on the way out, so re-pinning has to replace the tree, not grow it
-            const { root: rootAfterUpdate } = await gigaBridge.gigaTree.write.updateLeaf(69n, 2n)
+            const { root: rootAfterUpdate } = await gigaBridge.gigaTree.write.updateLeaf(69n, 2n, 0n)
             await gigaBridge.gigaTree.pinned.pinRoot(rootAfterUpdate)
             assert.deepEqual(pinnedAtOldRoot.leaves, values, "a pinned tree handed out earlier moved when the pin did")
             assert.equal(pinnedAtOldRoot.root, rootBeforeUpdate, "a pinned tree handed out earlier no longer matches the root it was pinned to")
