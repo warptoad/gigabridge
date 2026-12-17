@@ -1,6 +1,6 @@
 {
   "name": "@warptoad/gigabridge-contracts",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "main": "index.js",
   "repository": "https://github.com/warptoad/gigabridge/packages/gigabridge-contracts",
   "author": "Jim Jim Valkema",
@@ -38,7 +38,8 @@
   },
   "files": [
     "dist",
-    "contracts"
+    "contracts",
+    "create2-artifacts"
   ],
   "node": "dist/esm/src/index.js",
   "import": "dist/browser/src/index.js",
@@ -48,7 +49,11 @@
       "node": "./dist/esm/src/index.js",
       "import": "./dist/browser/src/index.js",
       "types": "./dist/types/src/index.d.ts"
-    }
+    },
+    "./contracts/*": "./contracts/*",
+    "./create2/evm-artifacts/create2-salts.json": "./create2-artifacts/create2-salts.json",
+    "./create2/evm-artifacts/*": "./create2-artifacts/*.create2.json",
+    "./package.json": "./package.json"
   },
   "scripts": {
     "compile": "hardhat compile",
@@ -56,6 +61,6 @@
     "build:esm": "tsc -p tsconfig.build.esm.json",
     "build:cjs": "tsc -p  tsconfig.build.cjs.json",
     "build:browser": "tsc -p  tsconfig.build.browser.json",
-    "build": "yarn build:esm & yarn build:browser"
+    "build": "pnpm build:esm && pnpm build:browser"
   }
 }
