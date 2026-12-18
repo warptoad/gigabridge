@@ -1,7 +1,7 @@
 {
   "name": "@warptoad/gigabridge-js",
   "private": false,
-  "version": "0.0.11",
+  "version": "0.0.12",
   "description": "A viem js library to interact with the gigabridge and it's adapters",
   "main": "index.js",
   "repository": "https://github.com/warptoad/gigabridge/tree/main/packages/gigabridge-js",
@@ -14,7 +14,6 @@
     "@zk-kit/imt": "^2.0.0-beta.8",
     "@zk-kit/lean-imt": "2.2.5",
     "@zkpassport/poseidon2": "^0.6.2",
-    "tsc": "^2.0.4",
     "typescript": "^5.9.3",
     "viem": "^2.38.6"
   },
@@ -41,6 +40,9 @@
     "build:esm": "tsc -p tsconfig.build.esm.json",
     "build:cjs": "tsc -p  tsconfig.build.cjs.json",
     "build:browser": "tsc -p  tsconfig.build.browser.json",
-    "build": "yarn build:esm & yarn build:browser"
+    "build": "pnpm build:esm && pnpm build:browser"
+  },
+  "devDependencies": {
+    "@types/node": "^25.9.13"
   }
 }
