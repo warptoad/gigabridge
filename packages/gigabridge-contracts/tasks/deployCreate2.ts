@@ -1,16 +1,16 @@
 // `hardhat deploy-create2` — deploy the frozen CREATE2 artifacts.
 //
-//   npx hardhat deploy-create2 --network sepolia                      # the CONTRACTS list
-//   npx hardhat deploy-create2 SkinnyIMTPoseidon2Read --network sepolia
-//   npx hardhat deploy-create2 --out-dir deployments --network sepolia
+//   pnpm hardhat deploy-create2 --network sepolia                      # the CONTRACTS list
+//   pnpm hardhat deploy-create2 SkinnyIMTPoseidon2Read --network sepolia
+//   pnpm hardhat deploy-create2 --out-dir deployments --network sepolia
 //
 // Run `gen-artifact-create2` first — this task only reads the artifacts it wrote, never Hardhat's
 // own, so what lands on chain is exactly what was frozen, published and verified. Salts come from
 // `create2-salts.json` in the same directory unless `--salt` says otherwise.
 //
 // Secrets come from Hardhat's keystore via `configVariable` in hardhat.config.ts:
-//   npx hardhat keystore set SEPOLIA_RPC_URL
-//   npx hardhat keystore set SEPOLIA_PRIVATE_KEY
+//   pnpm hardhat keystore set SEPOLIA_RPC_URL
+//   pnpm hardhat keystore set SEPOLIA_PRIVATE_KEY
 //
 // Sends go out back to back and are then waited on together, so the batch costs about one block
 // rather than one block each. Afterwards it settles for `--finality` blocks (default 2) before
@@ -76,7 +76,7 @@ export default task("deploy-create2", "Deploy the frozen CREATE2 artifacts")
             contracts.map(async (contract: string) => {
                 const path = artifactPathFor(outDir, contract);
                 const raw = await readFile(path, "utf8").catch(() => {
-                    throw new Error(`no artifact at ${path} — run \`npx hardhat gen-artifact-create2 ${contract}\` first`);
+                    throw new Error(`no artifact at ${path} — run \`pnpm hardhat gen-artifact-create2 ${contract}\` first`);
                 });
                 const artifact = JSON.parse(raw) as Create2Artifact;
                 const address = predictCreate2Address({
@@ -122,7 +122,7 @@ export default task("deploy-create2", "Deploy the frozen CREATE2 artifacts")
         }
 
         if (pending.length === 0) {
-            console.log("\nnothing to deploy — run `npx hardhat verify-create2` next");
+            console.log(`\nnothing to deploy — next: pnpm hardhat verify-create2 --out-dir ${outDir} --network ${networkName}`);
             return;
         }
 
@@ -183,7 +183,7 @@ export default task("deploy-create2", "Deploy the frozen CREATE2 artifacts")
         // Only checkpoints need a separate pass; block counts were handled above.
         if (checkpoint !== undefined) await waitForCheckpoint(publicClient, checkpoint);
 
-        console.log(`\nnext: npx hardhat verify-create2 --out-dir ${outDir} --network ${networkName}`);
+        console.log(`\nnext: pnpm hardhat verify-create2 --out-dir ${outDir} --network ${networkName}`);
         if (failures > 0) throw new Error(`${failures} of ${pending.length} deployments failed`);
     })
     .build();

@@ -1,8 +1,8 @@
 // `hardhat gen-artifact-create2` — freeze contracts into `<Contract>.create2.json` artifacts.
 //
-//   npx hardhat gen-artifact-create2                          # the CONTRACTS list
-//   npx hardhat gen-artifact-create2 SkinnyIMTPoseidon2Read
-//   npx hardhat gen-artifact-create2 --out-dir somewhere-else
+//   pnpm hardhat gen-artifact-create2                          # the CONTRACTS list
+//   pnpm hardhat gen-artifact-create2 SkinnyIMTPoseidon2Read
+//   pnpm hardhat gen-artifact-create2 --out-dir somewhere-else
 //
 // Split out from `deploy-create2` because the two halves need completely different things: this one
 // needs Hardhat and a compile but no network, and deploying needs a network but only the JSON. So
@@ -90,6 +90,6 @@ export default task("gen-artifact-create2", "Freeze contracts into CREATE2 artif
             console.log(`\nrecorded ${copied} published salt(s) in ${saltsPathFor(outDir)}`);
         }
 
-        console.log(`\nnext: npx hardhat deploy-create2 --out-dir ${outDir} --network <network>`);
+        console.log(`\nnext: pnpm hardhat deploy-create2 --out-dir ${outDir} --network <network>`);
     })
     .build();

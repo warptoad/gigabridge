@@ -1,11 +1,11 @@
 // `hardhat mine-create2` — mine salts whose CREATE2 addresses start with zeros and end how you like.
 //
-//   npx hardhat mine-create2                                  # the CONTRACTS list, one at a time
-//   npx hardhat mine-create2 SkinnyIMTPoseidon2Read --zeros 6
-//   npx hardhat mine-create2 --zeros 7 --threads 4
-//   npx hardhat mine-create2 --zeros 3 --suffix 919A          # 0x000…919a
-//   npx hardhat mine-create2 --zeros 3 --suffix 919A --match-case   # …919A, capital A
-//   npx hardhat mine-create2 --zeros 0 --suffix c0ffee        # no zeros, just the ending
+//   pnpm hardhat mine-create2                                  # the CONTRACTS list, one at a time
+//   pnpm hardhat mine-create2 SkinnyIMTPoseidon2Read --zeros 6
+//   pnpm hardhat mine-create2 --zeros 7 --threads 4
+//   pnpm hardhat mine-create2 --zeros 3 --suffix 919A          # 0x000…919a
+//   pnpm hardhat mine-create2 --zeros 3 --suffix 919A --match-case   # …919A, capital A
+//   pnpm hardhat mine-create2 --zeros 0 --suffix c0ffee        # no zeros, just the ending
 //
 // `--zeros` fixes the front of the address and `--suffix` fixes the back, with the middle left to
 // whatever the hash gives: `--zeros 3 --suffix 919A` looks for `0x000…919a`. The two ends are

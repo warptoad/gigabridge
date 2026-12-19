@@ -65,9 +65,9 @@ const config: HardhatUserConfig = {
       accounts: [configVariable("SEPOLIA_PRIVATE_KEY")],
     },
   },
-  // Points hardhat-verify at the keystore entry, so both `npx hardhat verify` and
-  // `scripts/deployToSepolia.ts` read the same key. Without this the default is an empty string.
-  //   npx hardhat keystore set ETHERSCAN_API_KEY
+  // Points hardhat-verify at the keystore entry, so both `pnpm hardhat verify` and
+  // `pnpm hardhat verify-create2` read the same key. Without this the default is an empty string.
+  //   pnpm hardhat keystore set ETHERSCAN_API_KEY
   verify: {
     etherscan: {
       apiKey: configVariable("ETHERSCAN_API_KEY"),

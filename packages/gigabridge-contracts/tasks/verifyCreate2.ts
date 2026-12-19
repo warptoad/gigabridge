@@ -1,9 +1,9 @@
 // `hardhat verify-create2` — verify already-deployed CREATE2 artifacts on Etherscan and Sourcify.
 //
-//   npx hardhat verify-create2 --network sepolia
-//   npx hardhat verify-create2 SkinnyIMTPoseidon2Read --network sepolia
+//   pnpm hardhat verify-create2 --network sepolia
+//   pnpm hardhat verify-create2 SkinnyIMTPoseidon2Read --network sepolia
 //
-//   npx hardhat keystore set ETHERSCAN_API_KEY
+//   pnpm hardhat keystore set ETHERSCAN_API_KEY
 //
 // Split out from `deploy-create2` so an explorer hiccup never costs a redeployment, and so this
 // can be re-run on its own until it sticks. It reads the artifacts off disk and works out each
