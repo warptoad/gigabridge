@@ -28,18 +28,21 @@ abstract contract AdapterLeaves is IGigaAdapterL1 {
 
     function register(address _owner, address _updater) external returns (uint256 _gigaIndex) {
         // always 0, so a leaf never has a value that did not come from its updater.
-        // Owner and updater at GigaBridge are this contract, and nothing in here calls `transferOwnerOfLeafIndex` or
-        // `setUpdaterOfLeafIndex`. So this leaf can only ever change through `_updateLeaf`
+        // Owner and updater at GigaBridge are this contract. Nothing in here calls `transferOwnerOfLeafIndex`, and
+        // `setUpdater` only calls `setUpdaterOfLeafIndex` with this contract as updater again.
+        // So this leaf can only ever change through `_updateLeaf`
         (, _gigaIndex) = gigaBridge.registerNewLeaf(0, address(this), address(this));
         owners[_gigaIndex] = _owner;
         updaters[_gigaIndex] = _updater;
         emit LeafRegistered(_owner, _updater, _gigaIndex);
     }
 
-    function setUpdater(uint256 _gigaIndex, address _newUpdater) external {
+    function setUpdater(uint256 _gigaIndex, address _newUpdater, uint256 _leafFreshness) external {
         if (msg.sender != owners[_gigaIndex]) revert OnlyOwner(_gigaIndex, msg.sender);
         updaters[_gigaIndex] = _newUpdater;
-        emit UpdaterSet(_gigaIndex, _newUpdater);
+        // this contract stays the updater at GigaBridge, the call is only here to set the leafFreshness
+        gigaBridge.setUpdaterOfLeafIndex(_gigaIndex, address(this), _leafFreshness);
+        emit UpdaterSet(_gigaIndex, _newUpdater, _leafFreshness);
     }
 
     function transferOwner(uint256 _gigaIndex, address _newOwner) external {
@@ -49,11 +52,20 @@ abstract contract AdapterLeaves is IGigaAdapterL1 {
     }
 
     /// @dev the only way a leaf of this adapter changes
-    /// @param _leafTimeStamp: how recent `_gigaLeaf` is, see `GigaBridge.updateLeaf`. A giga leaf with a lower one
+    /// @param _leafFreshness: how recent `_gigaLeaf` is, see `GigaBridge.updateLeaf`. A giga leaf with a lower one
     /// than the leaf has now is stale: it does not stay in the giga tree
+    /// @param _l2BlockNumber: the block `_sender` asked for it in, on the chain of this adapter. Only emitted, see
+    /// `NewGigaLeaf`
     /// @param _sender: who asked for it on the chain of this adapter, has to be the updater of `_gigaIndex`
-    function _updateLeaf(uint256 _gigaLeaf, uint256 _gigaIndex, uint256 _leafTimeStamp, address _sender) internal {
+    function _updateLeaf(
+        uint256 _gigaLeaf,
+        uint256 _gigaIndex,
+        uint256 _leafFreshness,
+        uint256 _l2BlockNumber,
+        address _sender
+    ) internal {
         if (_sender != updaters[_gigaIndex]) revert OnlyUpdater(_gigaIndex, _sender);
-        gigaBridge.updateLeaf(_gigaLeaf, _gigaIndex, _leafTimeStamp);
+        emit NewGigaLeaf(_gigaIndex, _gigaLeaf, _leafFreshness, _l2BlockNumber);
+        gigaBridge.updateLeaf(_gigaLeaf, _gigaIndex, _leafFreshness);
     }
 }

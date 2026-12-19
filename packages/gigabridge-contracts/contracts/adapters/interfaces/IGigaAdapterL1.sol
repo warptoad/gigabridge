@@ -6,8 +6,18 @@ pragma solidity ^0.8.28;
 /// For an L2 this is the L1 half of its adapter (AdapterCoreL1), for L1 itself it is L1Adapter
 interface IGigaAdapterL1 {
     event LeafRegistered(address indexed owner, address indexed updater, uint256 indexed gigaIndex);
-    event UpdaterSet(uint256 indexed gigaIndex, address indexed updater);
+    event UpdaterSet(uint256 indexed gigaIndex, address indexed updater, uint256 leafFreshness);
     event OwnerTransferred(uint256 indexed gigaIndex, address indexed owner);
+    /**
+     * @notice a giga leaf from the updater of `gigaIndex` went to GigaBridge. Also emitted for a stale one, that
+     * does not stay in the giga tree: a sync tree can still use it.
+     * @param leafFreshness: what the updater gave it, see `IGigaAdapter.updateLeaf`
+     * @param l2BlockNumber: the block the updater called `updateLeaf` in, on its own chain. The adapter over there
+     * adds it, not the updater. It is a hint for an sdk, nothing checks it.
+     * ex: to find what Warptoad on Base put in this giga leaf, get its events on Base up to this block.
+     * On L1Adapter it is the block of this event itself
+     */
+    event NewGigaLeaf(uint256 indexed gigaIndex, uint256 indexed gigaLeaf, uint256 leafFreshness, uint256 indexed l2BlockNumber);
 
     error OnlyOwner(uint256 gigaIndex, address inCorrectCaller);
     error OnlyUpdater(uint256 gigaIndex, address inCorrectCaller);
@@ -21,8 +31,14 @@ interface IGigaAdapterL1 {
      */
     function register(address _owner, address _updater) external returns (uint256 _gigaIndex);
 
-    /// @notice only the owner of `_gigaIndex` can call this
-    function setUpdater(uint256 _gigaIndex, address _newUpdater) external;
+    /**
+     * @notice only the owner of `_gigaIndex` can call this
+     * @param _leafFreshness: the leafFreshness the leaf has from now on, the value of the leaf stays. The new updater
+     * can count in another way than the old one, so the owner says where it starts.
+     * ex: the old updater was a tree of 500 leaves, the new one is an empty tree: 0. With 500 left at GigaBridge the
+     * first 500 updates of the new tree would be stale
+     */
+    function setUpdater(uint256 _gigaIndex, address _newUpdater, uint256 _leafFreshness) external;
 
     /// @notice only the owner of `_gigaIndex` can call this. address(0) = nobody, the updater can never change again
     function transferOwner(uint256 _gigaIndex, address _newOwner) external;

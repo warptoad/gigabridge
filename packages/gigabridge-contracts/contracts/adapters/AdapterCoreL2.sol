@@ -53,12 +53,13 @@ abstract contract AdapterCoreL2 is IGigaAdapter {
      * updater of that leaf. Anyone gets through here: this half does not know who the updaters are, only L1 does.
      * So a call from the wrong address does not revert, its message is thrown away on L1.
      * TODO the L1 half should message this half who the updater of a leaf is, so the wrong ones revert here already.
-     * That is only dev ex, the check on L1 is what keeps the leaf safe
+     * That is only dev ex, the check on L1 is what keeps the leaf safe.
+     * The block number of this L2 goes along in the message, see `_blockNumber`
      * @dev payable because some rollups want a fee for the message, the rollup adapter takes it from msg.value
      */
-    function updateLeaf(uint256 _gigaLeaf, uint256 _gigaIndex, uint256 _leafTimeStamp) external payable {
+    function updateLeaf(uint256 _gigaLeaf, uint256 _gigaIndex, uint256 _leafFreshness) external payable {
         if (l1Adapter == address(0)) revert NotInitialized();
-        _sendGigaLeafToL1(_gigaLeaf, _gigaIndex, _leafTimeStamp, msg.sender);
+        _sendGigaLeafToL1(_gigaLeaf, _gigaIndex, _leafFreshness, _blockNumber(), msg.sender);
     }
 
     /// @notice gives a giga root that arrived here to `_receiver`, with its size. Anyone can call this, for any
@@ -109,11 +110,23 @@ abstract contract AdapterCoreL2 is IGigaAdapter {
         IMessageReceiver(_target).receiveMessage(_l1Sender, _data);
     }
 
-    /// @dev sends these 4 values to `l1Adapter`, so its `_receiveGigaLeaf` gets called with them
+    /**
+     * @dev the block number of this L2, it goes along with every giga leaf. The L1 half only emits it, as a hint for
+     * an sdk: which block of this L2 to look in for what made that giga leaf. So it has to be the number the rpc of
+     * this L2 calls the block. On most rollups that is block.number, a rollup adapter overrides this where it is not.
+     * ex: on Arbitrum block.number is about the block number of L1, the real one is
+     * `ArbSys(address(100)).arbBlockNumber()`
+     */
+    function _blockNumber() internal view virtual returns (uint256) {
+        return block.number;
+    }
+
+    /// @dev sends these 5 values to `l1Adapter`, so its `_receiveGigaLeaf` gets called with them
     function _sendGigaLeafToL1(
         uint256 _gigaLeaf,
         uint256 _gigaIndex,
-        uint256 _leafTimeStamp,
+        uint256 _leafFreshness,
+        uint256 _l2BlockNumber,
         address _l2Sender
     ) internal virtual;
 }

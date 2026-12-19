@@ -39,8 +39,8 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
     
     // @TODO store blocknumber here instead of bool
     mapping(uint256 => mapping(uint256 => bool)) public leafHistory; // index => leafValue => bool
-    // the leafTimeStamp of the value that is in the giga tree now, see updateLeaf. A new leaf starts at 0
-    mapping(uint256 => uint256) public leafTimeStamps; // index => leafTimeStamp
+    // the leafFreshness of the value that is in the giga tree now, see updateLeaf. A new leaf starts at 0
+    mapping(uint256 => uint256) public leafFreshness; // index => leafFreshness
 
     mapping(uint256 => address) public indexPerOwner;
     mapping(uint256 => address) public indexPerUpdater;
@@ -99,17 +99,17 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
     }
 
     /**
-     * @param _leafTimeStamp: a number that says how recent `_gigaLeaf` is. It can be any kind of stamp, the updater
-     * picks: unix time, a block number, a counter, etc.
-     * A `_gigaLeaf` with a lower leafTimeStamp than the leaf has now is stale: it does not stay in the giga tree, but
-     * a sync tree can use it. The same leafTimeStamp is not stale, so pass the same one every time if you have no
+     * @param _leafFreshness: a number that says how recent `_gigaLeaf` is. It can be any number that never goes down,
+     * the updater picks: the size of an insert only tree, a counter, a block number, etc.
+     * A `_gigaLeaf` with a lower leafFreshness than the leaf has now is stale: it does not stay in the giga tree, but
+     * a sync tree can use it. The same leafFreshness is not stale, so pass the same one every time if you have no
      * such number. ex: always 0, then every update goes in
      * @return _root the root the giga tree has after this call. For a stale `_gigaLeaf` that is the root it had before
      */
-    function updateLeaf(uint256 _gigaLeaf, uint256 _gigaIndex, uint256 _leafTimeStamp) public override returns (uint256 _root) {
+    function updateLeaf(uint256 _gigaLeaf, uint256 _gigaIndex, uint256 _leafFreshness) public override returns (uint256 _root) {
         require(indexPerUpdater[_gigaIndex] == msg.sender, "msg.sender is not an authorized updater for this _gigaIndex");
 
-        bool _isStale = _leafTimeStamp < leafTimeStamps[_gigaIndex];
+        bool _isStale = _leafFreshness < leafFreshness[_gigaIndex];
         if (_isStale) {
             // a stale leaf goes in the tree, and the current leaf is put back right after it. So the whole update is
             // done twice. That way the imt lib emits its normal events for both, and js can sync it like any update.
@@ -121,7 +121,7 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
             _updateLeaf(_gigaLeaf, _gigaIndex, RootType.SYNC_ROOT);
             _root = _updateLeaf(_currentGigaLeaf, _gigaIndex, RootType.GIGA_ROOT);
         } else {
-            leafTimeStamps[_gigaIndex] = _leafTimeStamp;
+            leafFreshness[_gigaIndex] = _leafFreshness;
             _root = _updateLeaf(_gigaLeaf, _gigaIndex, RootType.GIGA_ROOT);
         }
     }
@@ -203,8 +203,15 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
         indexPerOwner[_gigaIndex] = _newOwner;
     }
 
-    function setUpdaterOfLeafIndex(uint256 _gigaIndex, address _newUpdater) public override {
+    /**
+     * @param _leafFreshness: the leafFreshness the leaf has from now on, the value of the leaf stays. The new updater
+     * can count in another way than the old one, so the owner says where it starts.
+     * ex: the old updater was a tree of 500 leaves, the new one is an empty tree: 0. With 500 left in here the first
+     * 500 updates of the new tree would be stale
+     */
+    function setUpdaterOfLeafIndex(uint256 _gigaIndex, address _newUpdater, uint256 _leafFreshness) public override {
         require(indexPerOwner[_gigaIndex] == msg.sender, "msg.sender is not the owner this _gigaIndex");
         indexPerUpdater[_gigaIndex] = _newUpdater;
+        leafFreshness[_gigaIndex] = _leafFreshness;
     }
 }

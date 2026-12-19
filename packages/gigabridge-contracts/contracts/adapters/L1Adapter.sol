@@ -30,9 +30,10 @@ contract L1Adapter is AdapterLeaves, IGigaAdapter {
      * jimjim: yeah naming issue, i need to go over this. the value set at the leaf is the gigaLeaf now
      * not localRoot, since we need gigaLeaf=hash(localRoot,edgeIndex,domain)
      */
-    function updateLeaf(uint256 _gigaLeaf, uint256 _gigaIndex, uint256 _leafTimeStamp) external payable {
+    function updateLeaf(uint256 _gigaLeaf, uint256 _gigaIndex, uint256 _leafFreshness) external payable {
         if (msg.value != 0) revert NoFeeOnL1();
-        _updateLeaf(_gigaLeaf, _gigaIndex, _leafTimeStamp, msg.sender);
+        // the chain of the updater is L1, so the block number in `NewGigaLeaf` is the one of this tx
+        _updateLeaf(_gigaLeaf, _gigaIndex, _leafFreshness, block.number, msg.sender);
     }
 
     /// @notice straight from GigaBridge, it is on the same chain

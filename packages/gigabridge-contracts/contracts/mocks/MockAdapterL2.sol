@@ -11,8 +11,8 @@ contract MockAdapterL2 is AdapterCoreL2 {
     /// @notice the only address that can hand in a message. A real rollup adapter checks that `l1Adapter` sent it
     address public immutable relayer;
 
-    /// @notice the message to the L1 half, the relayer hands these 4 values to `MockAdapterL1.mockGigaLeafFromL2`
-    event GigaLeafToL1(uint256 gigaLeaf, uint256 gigaIndex, uint256 leafTimeStamp, address l2Sender);
+    /// @notice the message to the L1 half, the relayer hands these 5 values to `MockAdapterL1.mockGigaLeafFromL2`
+    event GigaLeafToL1(uint256 gigaLeaf, uint256 gigaIndex, uint256 leafFreshness, uint256 l2BlockNumber, address l2Sender);
 
     error OnlyRelayer(address inCorrectCaller);
 
@@ -23,10 +23,11 @@ contract MockAdapterL2 is AdapterCoreL2 {
     function _sendGigaLeafToL1(
         uint256 _gigaLeaf,
         uint256 _gigaIndex,
-        uint256 _leafTimeStamp,
+        uint256 _leafFreshness,
+        uint256 _l2BlockNumber,
         address _l2Sender
     ) internal override {
-        emit GigaLeafToL1(_gigaLeaf, _gigaIndex, _leafTimeStamp, _l2Sender);
+        emit GigaLeafToL1(_gigaLeaf, _gigaIndex, _leafFreshness, _l2BlockNumber, _l2Sender);
     }
 
     function mockRootFromL1(uint256 _root, IGigaBridge.RootType _rootType, uint256 _treeSize) external {

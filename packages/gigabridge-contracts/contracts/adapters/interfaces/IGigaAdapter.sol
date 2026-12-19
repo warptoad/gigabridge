@@ -14,13 +14,14 @@ interface IGigaAdapter {
     /**
      * @notice puts `_gigaLeaf` in the giga tree at `_gigaIndex`. Only gets there when `msg.sender` is the updater of
      * that leaf, see `IGigaAdapterL1.register`. Same args as `GigaBridge.updateLeaf`
-     * @param _leafTimeStamp: how recent `_gigaLeaf` is, the caller picks it. It can be any kind of stamp: unix time,
-     * a block number, a counter, etc. ex: Warptoad passes block.number.
-     * A giga leaf with a lower stamp than the leaf has now is stale: it does not stay in the giga tree, but a sync
-     * tree can use it. That is how a message that arrives on L1 after a newer one is found
+     * @param _leafFreshness: how recent `_gigaLeaf` is, the caller picks it. It can be any number that never goes
+     * down: a counter, a block number, etc. ex: Warptoad passes the size of its tree, that only grows.
+     * A giga leaf with a lower one than the leaf has now is stale: it does not stay in the giga tree, but a sync
+     * tree can use it. That is how a message that arrives on L1 after a newer one is found.
+     * The adapter adds the block number of its own chain to the message by itself, see `IGigaAdapterL1.NewGigaLeaf`
      * @dev payable because some rollups want a fee for a message to L1
      */
-    function updateLeaf(uint256 _gigaLeaf, uint256 _gigaIndex, uint256 _leafTimeStamp) external payable;
+    function updateLeaf(uint256 _gigaLeaf, uint256 _gigaIndex, uint256 _leafFreshness) external payable;
 
     /**
      * @notice the roots this adapter knows, same as `GigaBridge.rootHistory`. On an L2 that is only the roots that

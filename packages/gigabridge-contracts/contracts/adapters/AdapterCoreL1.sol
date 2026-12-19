@@ -76,20 +76,23 @@ abstract contract AdapterCoreL1 is AdapterLeaves {
      * arrives, and it has to check first that `l2Adapter` sent that message
      * @param _gigaLeaf: the new value of the leaf
      * @param _gigaIndex: the leaf to change
-     * @param _leafTimeStamp: the stamp `_l2Sender` gave its giga leaf. Messages can arrive in another order than they
-     * were sent in. GigaBridge finds an old one by this stamp: it does not stay in the giga tree, but a sync tree
-     * can use it
+     * @param _leafFreshness: the leafFreshness `_l2Sender` gave its giga leaf. Messages can arrive in another order
+     * than they were sent in. GigaBridge finds an old one by this number: it does not stay in the giga tree, but a
+     * sync tree can use it
+     * @param _l2BlockNumber: the block of the L2 `_l2Sender` called in, the L2 half added it. Only emitted, see
+     * `NewGigaLeaf`
      * @param _l2Sender: who called `updateLeaf` on the L2 half. The L2 half lets anyone through, the check is here
      */
     function _receiveGigaLeaf(
         uint256 _gigaLeaf,
         uint256 _gigaIndex,
-        uint256 _leafTimeStamp,
+        uint256 _leafFreshness,
+        uint256 _l2BlockNumber,
         address _l2Sender
     ) internal {
         if (l2Adapter == address(0)) revert NotInitialized();
         // reverts when `_l2Sender` is not the updater of `_gigaIndex`
-        _updateLeaf(_gigaLeaf, _gigaIndex, _leafTimeStamp, _l2Sender);
+        _updateLeaf(_gigaLeaf, _gigaIndex, _leafFreshness, _l2BlockNumber, _l2Sender);
     }
 
     /// @dev sends these 3 values to `l2Adapter`, so its `_receiveRoot` gets called with them
