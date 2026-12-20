@@ -17,8 +17,8 @@ import {SkinnyIMTReadableEvent} from "@warptoad/skinny-imt.sol/SkinnyIMTReadable
 import {FatIMTReadableStorage} from "@warptoad/fat-imt.sol/FatIMTReadableStorage.sol";
 import {IIMTEvents} from "@warptoad/fat-imt.sol/interfaces/IIMTEvents.sol";
 
-// NOTE: fat-imt/skinny-imt emit their own NewLeaf/RepeatedLeafs/UpdatedLeaf events on top of the ones
-// emitted here. That is double emitting, it will be cleaned up once the js syncing logic moves over to the lib events.
+// NOTE: the leaf and root events (NewLeaf, RepeatedLeafs, UpdatedLeaf, NewRoot) come from fat-imt/skinny-imt, js
+// syncs from those. The only event GigaBridge emits itself is LeafRegistered.
 // TODO skinny-imt can run in memory, so tempSyncTree/syncTrees don't need to touch storage at all.
 
 contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorage, IIMTEvents {
@@ -28,8 +28,9 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
     uint256 public gigaTreeId;
     uint256 public syncTreeId;
 
-    // @TODO also store blockNumber in here not just type
-    // with syncTree store oldest blocknumber of all leafs, so others can consider values expired
+    // @TODO store and bridge over timestamp when gigaRoot got updated
+    // so consuming contracts can check if it is too stale
+    // Not built: Warptoad does not need it right now
 
     // root type is stored here for consuming contract to distinguish between a syncRoot and a gigaRoot
     // size is here so merkle proofs can also be verified of which index they belong, 
@@ -37,11 +38,18 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
     // causing leaves to exist on a higher level then their index suggest. Knowing the size you can calculate when this hoisting happens so you can deal with this and maintain correctness of that leaf index
     mapping(uint256 => RootData) public rootHistory; // used to check if a sync/gigaRoot has existed in the past
     
-    // @TODO store blocknumber here instead of bool
-    mapping(uint256 => mapping(uint256 => bool)) public leafHistory; // index => leafValue => bool
+    // @TODO let the updater block leafs from being used in the syncTree
+    // Proposal:
+    //      - also store leafFresshness in leafHistory
+    //      - updater also sets a "checker" that has veto right to block a _leafValue and/or _leafFreshness from being used in the sync tree
+    //      - IChecker(indexPerBlocker).checkLeaf(_leafValue, _leafFreshness). then if false revert, not allowed to make a sync tree with this       
+    // warptoad probably does not need this, it does need to block message when a rollup updates, but that is something the adapter needs to do
+    // so a localRoot never even reaches the gigaBridge
+    mapping(uint256 _gigaIndex => mapping(uint256 _leafValue => bool _exists)) public leafHistory; 
     // the leafFreshness of the value that is in the giga tree now, see updateLeaf. A new leaf starts at 0
     mapping(uint256 => uint256) public leafFreshness; // index => leafFreshness
 
+    // TODO rename these. maybe just owners
     mapping(uint256 => address) public indexPerOwner;
     mapping(uint256 => address) public indexPerUpdater;
 
@@ -83,7 +91,6 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
         // insert leaf
         (uint256 _root, uint256 _gigaIndex) = FatIMTPoseidon2WriteStorage.insert(gigaTree, _gigaLeaf);
         leafHistory[_gigaIndex][_gigaLeaf] = true;
-        // TODO remove
         emit LeafRegistered(_owner, _updater, _gigaIndex);
 
         // track owner ship
@@ -131,7 +138,6 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
         // update leaf
         (_root,) = FatIMTPoseidon2WriteStorage.update(gigaTree, _gigaLeaf, _gigaIndex);
         leafHistory[_gigaIndex][_gigaLeaf] = true;
-        // TODO remove
 
         // update root
         // a GIGA_ROOT always goes in. A SYNC_ROOT only when the root is new, so a giga root never becomes a sync root
@@ -141,7 +147,6 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
                 treeSize: gigaTree.treeData.size
             });
         }
-        // TODO add NewRoot to skinny and fat?
     }
 
     function createNewSyncTree(uint256[] calldata _leafsValues, uint256[] calldata _leafsIndexes) public {

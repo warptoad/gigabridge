@@ -85,7 +85,7 @@ describe("GigaRegistrar", async function () {
             await registrar.write.register([receiver.address])
             sameAddress(await l1Adapter.read.owners([1n]), registrar.address)
             sameAddress(await l1Half.read.owners([2n]), registrar.address)
-            await viem.assertions.revertWithCustomError(l1Adapter.write.setUpdater([1n, stranger.account.address], { account: stranger.account }), l1Adapter, "OnlyOwner")
+            await viem.assertions.revertWithCustomError(l1Adapter.write.setUpdater([1n, stranger.account.address, 0n], { account: stranger.account }), l1Adapter, "OnlyOwner")
             await viem.assertions.revertWithCustomError(l1Half.write.transferOwner([2n, stranger.account.address], { account: deployer.account }), l1Half, "OnlyOwner")
         })
 

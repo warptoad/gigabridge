@@ -15,7 +15,7 @@ import type { ConnectedWalletClient } from "../../gigabridge-js/src/types.js";
 const RootType = { NOT_A_ROOT: 0, GIGA_ROOT: 1, SYNC_ROOT: 2 } as const
 
 /** a giga leaf on its way from the L2 half to the L1 half */
-type GigaLeafMessage = { gigaLeaf: bigint, gigaIndex: bigint, leafTimeStamp: bigint, l2Sender: Address }
+type GigaLeafMessage = { gigaLeaf: bigint, gigaIndex: bigint, leafFreshness: bigint, l2BlockNumber: bigint, l2Sender: Address }
 /** a root on its way from the L1 half to the L2 half */
 type RootMessage = { root: bigint, rootType: number, treeSize: bigint }
 
@@ -62,14 +62,14 @@ describe("adapter of an L2", async function () {
     }
 
     /** `updateLeaf` on the L2 half, hands back the message it made for L1 */
-    async function sendLeaf(gigaLeaf: bigint, gigaIndex: bigint, leafTimeStamp: bigint, from: ConnectedWalletClient = updater): Promise<GigaLeafMessage> {
-        const { logs } = await receiptOf(await l2Half.write.updateLeaf([gigaLeaf, gigaIndex, leafTimeStamp], { account: from.account }))
+    async function sendLeaf(gigaLeaf: bigint, gigaIndex: bigint, leafFreshness: bigint, from: ConnectedWalletClient = updater): Promise<GigaLeafMessage> {
+        const { logs } = await receiptOf(await l2Half.write.updateLeaf([gigaLeaf, gigaIndex, leafFreshness], { account: from.account }))
         return parseEventLogs({ abi: l2Half.abi, logs, eventName: "GigaLeafToL1" })[0].args
     }
 
     /** the relayer plays the rollup: hands a message from the L2 half to the L1 half */
     async function relayLeaf(message: GigaLeafMessage) {
-        return await receiptOf(await l1Half.write.mockGigaLeafFromL2([message.gigaLeaf, message.gigaIndex, message.leafTimeStamp, message.l2Sender], { account: relayer.account }))
+        return await receiptOf(await l1Half.write.mockGigaLeafFromL2([message.gigaLeaf, message.gigaIndex, message.leafFreshness, message.l2BlockNumber, message.l2Sender], { account: relayer.account }))
     }
 
     /** the message a `sendGigaRoot` or `sendRoot` tx made for the L2 */
@@ -118,7 +118,7 @@ describe("adapter of an L2", async function () {
             await viem.assertions.revertWithCustomError(freshL1.write.sendGigaRoot(), freshL1, "NotInitialized")
             await viem.assertions.revertWithCustomError(freshL1.write.sendRoot([1n]), freshL1, "NotInitialized")
             await viem.assertions.revertWithCustomError(freshL1.write.sendMessage([receiver.address, "0x1234"]), freshL1, "NotInitialized")
-            await viem.assertions.revertWithCustomError(freshL1.write.mockGigaLeafFromL2([1n, 0n, 1n, updater.account.address], { account: relayer.account }), freshL1, "NotInitialized")
+            await viem.assertions.revertWithCustomError(freshL1.write.mockGigaLeafFromL2([1n, 0n, 1n, 1n, updater.account.address], { account: relayer.account }), freshL1, "NotInitialized")
             await viem.assertions.revertWithCustomError(freshL2.write.updateLeaf([1n, 0n, 1n]), freshL2, "NotInitialized")
             await viem.assertions.revertWithCustomError(freshL2.write.mockRootFromL1([1n, RootType.GIGA_ROOT, 1n], { account: relayer.account }), freshL2, "NotInitialized")
             await viem.assertions.revertWithCustomError(freshL2.write.mockMessageFromL1([stranger.account.address, receiver.address, "0x1234"], { account: relayer.account }), freshL2, "NotInitialized")
@@ -140,13 +140,13 @@ describe("adapter of an L2", async function () {
 
         it("only the owner sets another updater", async function () {
             const gigaIndex = await register()
-            await viem.assertions.revertWithCustomError(l1Half.write.setUpdater([gigaIndex, stranger.account.address], { account: stranger.account }), l1Half, "OnlyOwner")
-            await viem.assertions.revertWithCustomError(l1Half.write.setUpdater([gigaIndex, stranger.account.address], { account: updater.account }), l1Half, "OnlyOwner")
-            await l1Half.write.setUpdater([gigaIndex, stranger.account.address], { account: owner.account })
+            await viem.assertions.revertWithCustomError(l1Half.write.setUpdater([gigaIndex, stranger.account.address, 0n], { account: stranger.account }), l1Half, "OnlyOwner")
+            await viem.assertions.revertWithCustomError(l1Half.write.setUpdater([gigaIndex, stranger.account.address, 0n], { account: updater.account }), l1Half, "OnlyOwner")
+            await l1Half.write.setUpdater([gigaIndex, stranger.account.address, 0n], { account: owner.account })
 
             // the old updater is out, the new one is in
             const fromOldUpdater = await sendLeaf(66n, gigaIndex, 1n, updater)
-            await viem.assertions.revertWithCustomError(l1Half.write.mockGigaLeafFromL2([fromOldUpdater.gigaLeaf, fromOldUpdater.gigaIndex, fromOldUpdater.leafTimeStamp, fromOldUpdater.l2Sender], { account: relayer.account }), l1Half, "OnlyUpdater")
+            await viem.assertions.revertWithCustomError(l1Half.write.mockGigaLeafFromL2([fromOldUpdater.gigaLeaf, fromOldUpdater.gigaIndex, fromOldUpdater.leafFreshness, fromOldUpdater.l2BlockNumber, fromOldUpdater.l2Sender], { account: relayer.account }), l1Half, "OnlyUpdater")
             await relayLeaf(await sendLeaf(77n, gigaIndex, 1n, stranger))
             assert.equal(await leafAt(gigaIndex), 77n)
         })
@@ -156,19 +156,19 @@ describe("adapter of an L2", async function () {
             await viem.assertions.revertWithCustomError(l1Half.write.transferOwner([gigaIndex, stranger.account.address], { account: stranger.account }), l1Half, "OnlyOwner")
             await l1Half.write.transferOwner([gigaIndex, stranger.account.address], { account: owner.account })
             sameAddress(await l1Half.read.owners([gigaIndex]), stranger.account.address)
-            await viem.assertions.revertWithCustomError(l1Half.write.setUpdater([gigaIndex, owner.account.address], { account: owner.account }), l1Half, "OnlyOwner")
+            await viem.assertions.revertWithCustomError(l1Half.write.setUpdater([gigaIndex, owner.account.address, 0n], { account: owner.account }), l1Half, "OnlyOwner")
 
             await l1Half.write.transferOwner([gigaIndex, zeroAddress], { account: stranger.account })
-            await viem.assertions.revertWithCustomError(l1Half.write.setUpdater([gigaIndex, stranger.account.address], { account: stranger.account }), l1Half, "OnlyOwner")
+            await viem.assertions.revertWithCustomError(l1Half.write.setUpdater([gigaIndex, stranger.account.address, 0n], { account: stranger.account }), l1Half, "OnlyOwner")
             sameAddress(await l1Half.read.updaters([gigaIndex]), updater.account.address)
         })
     })
 
     describe("a giga leaf goes from the L2 to L1", async function () {
-        it("the message holds the stamp and the sender the caller of the L2 half gave", async function () {
+        it("the message holds the leafFreshness and the sender the caller of the L2 half gave", async function () {
             const gigaIndex = await register()
             const message = await sendLeaf(11n, gigaIndex, 500n)
-            assert.deepEqual([message.gigaLeaf, message.gigaIndex, message.leafTimeStamp], [11n, gigaIndex, 500n])
+            assert.deepEqual([message.gigaLeaf, message.gigaIndex, message.leafFreshness], [11n, gigaIndex, 500n])
             sameAddress(message.l2Sender, updater.account.address)
         })
 
@@ -177,7 +177,7 @@ describe("adapter of an L2", async function () {
             await relayLeaf(await sendLeaf(11n, gigaIndex, 1n))
             await relayLeaf(await sendLeaf(12n, gigaIndex, 2n))
             assert.equal(await leafAt(gigaIndex), 12n)
-            assert.equal(await gigaBridge.read.leafTimeStamps([gigaIndex]), 2n)
+            assert.equal(await gigaBridge.read.leafFreshness([gigaIndex]), 2n)
         })
 
         it("relayed in the wrong order: the newest stays the leaf, the old one is only in leafHistory", async function () {
@@ -191,11 +191,11 @@ describe("adapter of an L2", async function () {
 
             assert.equal(await leafAt(gigaIndex), 12n)
             assert.equal(await gigaBridge.read.gigaRoot(), rootBefore)
-            assert.equal(await gigaBridge.read.leafTimeStamps([gigaIndex]), 2n)
+            assert.equal(await gigaBridge.read.leafFreshness([gigaIndex]), 2n)
             assert.equal(await gigaBridge.read.leafHistory([gigaIndex, 11n]), true, "the stale giga leaf can not be used in a sync tree")
         })
 
-        it("the same stamp twice: the one that arrives last is the leaf", async function () {
+        it("the same leafFreshness twice: the one that arrives last is the leaf", async function () {
             const gigaIndex = await register()
             const first = await sendLeaf(11n, gigaIndex, 500n)
             const second = await sendLeaf(12n, gigaIndex, 500n)
@@ -207,7 +207,7 @@ describe("adapter of an L2", async function () {
             const gigaIndex = await register()
             const message = await sendLeaf(66n, gigaIndex, 1n, stranger)
             await viem.assertions.revertWithCustomErrorWithArgs(
-                l1Half.write.mockGigaLeafFromL2([message.gigaLeaf, message.gigaIndex, message.leafTimeStamp, message.l2Sender], { account: relayer.account }),
+                l1Half.write.mockGigaLeafFromL2([message.gigaLeaf, message.gigaIndex, message.leafFreshness, message.l2BlockNumber, message.l2Sender], { account: relayer.account }),
                 l1Half, "OnlyUpdater", [gigaIndex, getAddress(stranger.account.address)]
             )
             assert.equal(await leafAt(gigaIndex), 0n)
@@ -217,12 +217,12 @@ describe("adapter of an L2", async function () {
             // registered straight at GigaBridge, so the adapter has no updater for it
             await gigaBridge.write.registerNewLeaf([5n, owner.account.address, updater.account.address])
             const message = await sendLeaf(66n, 0n, 1n)
-            await viem.assertions.revertWithCustomError(l1Half.write.mockGigaLeafFromL2([message.gigaLeaf, message.gigaIndex, message.leafTimeStamp, message.l2Sender], { account: relayer.account }), l1Half, "OnlyUpdater")
+            await viem.assertions.revertWithCustomError(l1Half.write.mockGigaLeafFromL2([message.gigaLeaf, message.gigaIndex, message.leafFreshness, message.l2BlockNumber, message.l2Sender], { account: relayer.account }), l1Half, "OnlyUpdater")
         })
 
         it("only the relayer hands in a message", async function () {
             const gigaIndex = await register()
-            await viem.assertions.revertWithCustomError(l1Half.write.mockGigaLeafFromL2([11n, gigaIndex, 1n, updater.account.address], { account: updater.account }), l1Half, "OnlyRelayer")
+            await viem.assertions.revertWithCustomError(l1Half.write.mockGigaLeafFromL2([11n, gigaIndex, 1n, 1n, updater.account.address], { account: updater.account }), l1Half, "OnlyRelayer")
         })
     })
 

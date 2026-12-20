@@ -153,7 +153,7 @@ describe("gigaBridge", async function () {
             const { values, txHash: registerNewLeafTx } = await registerLeafs(2n ** 4n, alice)
 
             // make sure the sync gets the correct leafs even if they update
-            // leafTimeStamp is 0n everywhere in this file: the same stamp again overwrites, so the last write wins
+            // leafFreshness is 0n everywhere in this file: the same one again overwrites, so the last write wins
             let updateLeafTx = (await gigaBridge.gigaTree.write.updateLeaf(420n, 2n, 0n)).txHash
             updateLeafTx = (await gigaBridge.gigaTree.write.updateLeaf(69n, 2n, 0n)).txHash
             updateLeafTx = (await gigaBridge.gigaTree.write.updateLeaf(420n, 1n, 0n)).txHash
@@ -209,7 +209,7 @@ describe("gigaBridge", async function () {
             const bobAddress = bob.account.address
             const { index } = await gigaBridge.gigaTree.write.insertLeaf(1n, aliceAddress, aliceAddress)
 
-            await gigaBridge.gigaTree.write.changeLeafUpdater(index, bobAddress)
+            await gigaBridge.gigaTree.write.changeLeafUpdater(index, bobAddress, 0n)
             gigaBridge.connectWallet(bob)
             const { root } = await gigaBridge.gigaTree.write.updateLeaf(42n, index, 0n)
             assert.equal(root, await gigaBridgeContract.read.gigaRoot(), "update by the new updater didn't land onchain")

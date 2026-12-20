@@ -21,17 +21,19 @@ export interface GigaTreeWrite {
     insertLeaf(value: bigint, owner: Address, updater: Address, txOpts?: ViemTxOpts, syncOpts?: WriteSyncOpts): Promise<RegisterLeafResult>
     /**
      * Overwrites the gigaTree leaf at `index`. The connected wallet must be its registered updater.
-     * @param leafTimeStamp - how recent `value` is, the caller picks it. Any kind of stamp: unix time, a block number, a counter, etc.
-     * Lower than the stamp the leaf has now = stale: the tree does not change, `value` only lands in leafHistory so a syncTree can use it.
-     * The same stamp again overwrites, so always passing 0n works when you have no stamp.
+     * @param leafFreshness - how recent `value` is, the caller picks it. Any number that never goes down: the size of an insert only tree, a counter, a block number, etc.
+     * Lower than the leafFreshness the leaf has now = stale: the tree does not change, `value` only lands in leafHistory so a syncTree can use it.
+     * The same leafFreshness again overwrites, so always passing 0n works when you have no such number.
      * @param txOpts - the usual viem tx options (`gas`, `nonce`, …), minus `account`/`chain`
      */
-    updateLeaf(value: bigint, index: bigint, leafTimeStamp: bigint, txOpts?: ViemTxOpts, syncOpts?: WriteSyncOpts): Promise<RootResult>
+    updateLeaf(value: bigint, index: bigint, leafFreshness: bigint, txOpts?: ViemTxOpts, syncOpts?: WriteSyncOpts): Promise<RootResult>
     /**
      * Hands the right to update `index` to `newUpdater`. The connected wallet must be its owner.
+     * @param leafFreshness - the leafFreshness the leaf has from now on, the value of the leaf stays. The new updater can count in another way than the old one.
+     * ex: 0n when the new updater is an empty tree, otherwise its updates are stale until it passes the number of the old updater.
      * @param txOpts - the usual viem tx options (`gas`, `nonce`, …), minus `account`/`chain`
      */
-    changeLeafUpdater(index: bigint, newUpdater: Address, txOpts?: ViemTxOpts): Promise<TxResult>
+    changeLeafUpdater(index: bigint, newUpdater: Address, leafFreshness: bigint, txOpts?: ViemTxOpts): Promise<TxResult>
     /**
      * Hands ownership of `index` to `newOwner`, who can then pick the updater. The connected wallet must
      * be its current owner.

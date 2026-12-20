@@ -1,4 +1,4 @@
-// updateLeaf(_gigaLeaf, _gigaIndex, _leafTimeStamp): the same or a higher stamp goes in the giga tree,
+// updateLeaf(_gigaLeaf, _gigaIndex, _leafFreshness): the same or a higher leafFreshness goes in the giga tree,
 // a lower one is stale: it goes in and right back out, so it only lands in leafHistory.
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
@@ -14,7 +14,7 @@ import type { ConnectedWalletClient } from "../../gigabridge-js/src/types.js";
 const RootType = { NOT_A_ROOT: 0, GIGA_ROOT: 1, SYNC_ROOT: 2 } as const
 const NOT_UPDATER = "msg.sender is not an authorized updater for this _gigaIndex"
 
-describe("leafTimeStamp", async function () {
+describe("leafFreshness", async function () {
     //@ts-ignore
     const { viem } = await network.connect();
     const publicClient = await viem.getPublicClient();
@@ -53,10 +53,10 @@ describe("leafTimeStamp", async function () {
     })
 
     /** sends updateLeaf straight to the contract and hands back what it did */
-    async function update(gigaLeaf: bigint, gigaIndex: bigint, leafTimeStamp: bigint) {
+    async function update(gigaLeaf: bigint, gigaIndex: bigint, leafFreshness: bigint) {
         // what the call returns, read before it is sent
-        const { result: returnedRoot } = await gigaBridgeContract.simulate.updateLeaf([gigaLeaf, gigaIndex, leafTimeStamp], { account: alice.account.address })
-        const txHash = await gigaBridgeContract.write.updateLeaf([gigaLeaf, gigaIndex, leafTimeStamp])
+        const { result: returnedRoot } = await gigaBridgeContract.simulate.updateLeaf([gigaLeaf, gigaIndex, leafFreshness], { account: alice.account.address })
+        const txHash = await gigaBridgeContract.write.updateLeaf([gigaLeaf, gigaIndex, leafFreshness])
         const txReceipt = await publicClient.waitForTransactionReceipt({ hash: txHash })
         const events = parseEventLogs({ abi: gigaBridgeContract.abi, logs: txReceipt.logs })
         const newRoots = parseEventLogs({ abi: gigaBridgeContract.abi, logs: txReceipt.logs, eventName: "NewRoot" }).map((event) => event.args.root)
@@ -72,20 +72,20 @@ describe("leafTimeStamp", async function () {
     }
 
     describe("in the tree or stale", async function () {
-        it("a new leaf starts at stamp 0", async function () {
-            assert.equal(await gigaBridgeContract.read.leafTimeStamps([2n]), 0n)
+        it("a new leaf starts at leafFreshness 0", async function () {
+            assert.equal(await gigaBridgeContract.read.leafFreshness([2n]), 0n)
         })
 
-        it("a higher stamp goes in the tree", async function () {
+        it("a higher leafFreshness goes in the tree", async function () {
             const { returnedRoot, eventNames } = await update(200n, 2n, 10n); leaves[2] = 200n
             assert.deepEqual(await treeLeaves(), leaves)
-            assert.equal(await gigaBridgeContract.read.leafTimeStamps([2n]), 10n)
+            assert.equal(await gigaBridgeContract.read.leafFreshness([2n]), 10n)
             assert.equal(returnedRoot, await gigaBridgeContract.read.gigaRoot())
             assert.deepEqual(eventNames, ["UpdatedLeaf", "NewRoot"])
             assert.deepEqual(await gigaBridgeContract.read.rootHistory([returnedRoot]), [RootType.GIGA_ROOT, 8n])
         })
 
-        it("the same stamp overwrites, ex: someone without a stamp always passes 0", async function () {
+        it("the same leafFreshness overwrites, ex: someone without such a number always passes 0", async function () {
             await update(200n, 2n, 0n)
             await update(201n, 2n, 0n); leaves[2] = 201n
             assert.deepEqual(await treeLeaves(), leaves)
@@ -95,7 +95,7 @@ describe("leafTimeStamp", async function () {
             assert.deepEqual(await treeLeaves(), leaves)
         })
 
-        it("a lower stamp is stale: tree, root and stamp stay, the value is only in leafHistory", async function () {
+        it("a lower leafFreshness is stale: tree, root and leafFreshness stay, the value is only in leafHistory", async function () {
             await update(200n, 2n, 10n); leaves[2] = 200n
             const rootBefore = await gigaBridgeContract.read.gigaRoot()
             assert.equal(await gigaBridgeContract.read.leafHistory([2n, 999n]), false)
@@ -105,7 +105,7 @@ describe("leafTimeStamp", async function () {
             assert.equal(await gigaBridgeContract.read.gigaRoot(), rootBefore, "giga root moved")
             assert.equal(returnedRoot, rootBefore, "returned root is not the current giga root")
             assert.deepEqual(await treeLeaves(), leaves, "tree changed")
-            assert.equal(await gigaBridgeContract.read.leafTimeStamps([2n]), 10n, "stamp of the leaf changed")
+            assert.equal(await gigaBridgeContract.read.leafFreshness([2n]), 10n, "leafFreshness of the leaf changed")
             assert.equal(await gigaBridgeContract.read.leafHistory([2n, 999n]), true, "stale value is not in leafHistory")
             assert.deepEqual(eventNames, ["UpdatedLeaf", "NewRoot", "UpdatedLeaf", "NewRoot"])
 
@@ -119,7 +119,7 @@ describe("leafTimeStamp", async function () {
             assert.deepEqual(await treeLeaves(), leaves)
         })
 
-        it("the stamp is per leaf", async function () {
+        it("leafFreshness is per leaf", async function () {
             await update(200n, 2n, 10n); leaves[2] = 200n
             const { isStale } = await update(300n, 3n, 1n); leaves[3] = 300n
             assert.equal(isStale, false)
@@ -138,7 +138,7 @@ describe("leafTimeStamp", async function () {
 
     describe("the root a stale leaf makes", async function () {
         it("stays a GIGA_ROOT when the giga tree had that root before", async function () {
-            // leaf 2 gets A, then B. Then A arrives again with a lower stamp: the root in between is the root A had
+            // leaf 2 gets A, then B. Then A arrives again with a lower leafFreshness: the root in between is the root A had
             const { returnedRoot: rootWithA } = await update(500n, 2n, 5n)
             await update(600n, 2n, 10n)
             const { newRoots } = await update(500n, 2n, 3n)
@@ -175,9 +175,9 @@ describe("leafTimeStamp", async function () {
             assert.equal(await gigaBridgeContract.read.leafHistory([2n, 999n]), false)
         })
 
-        it("a new updater gets the stamp the leaf already has", async function () {
+        it("a new updater that is given the leafFreshness the leaf already has goes on from there", async function () {
             await update(200n, 2n, 10n); leaves[2] = 200n
-            await gigaBridgeContract.write.setUpdaterOfLeafIndex([2n, bob.account.address])
+            await gigaBridgeContract.write.setUpdaterOfLeafIndex([2n, bob.account.address, 10n])
             await gigaBridgeContract.write.updateLeaf([700n, 2n, 3n], { account: bob.account }) // stale
             assert.deepEqual(await treeLeaves(), leaves)
             await gigaBridgeContract.write.updateLeaf([701n, 2n, 10n], { account: bob.account }); leaves[2] = 701n
@@ -186,7 +186,7 @@ describe("leafTimeStamp", async function () {
     })
 
     describe("gigabridge-js", async function () {
-        it("gigaTree.write.updateLeaf with a stale stamp returns the current root and syncs to the current tree", async function () {
+        it("gigaTree.write.updateLeaf with a stale leafFreshness returns the current root and syncs to the current tree", async function () {
             const gigaBridge = new GigaBridge(publicClient, alice, gigaBridgeContract.address)
             const { root: rootBefore } = await gigaBridge.gigaTree.write.updateLeaf(200n, 2n, 10n); leaves[2] = 200n
 

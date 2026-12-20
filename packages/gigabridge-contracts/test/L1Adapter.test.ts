@@ -51,8 +51,8 @@ describe("L1Adapter", async function () {
     }
 
     /** `updateLeaf` as the updater, hands back every root GigaBridge announced in that tx */
-    async function update(gigaLeaf: bigint, gigaIndex: bigint, leafTimeStamp: bigint) {
-        const { logs } = await receiptOf(await l1Adapter.write.updateLeaf([gigaLeaf, gigaIndex, leafTimeStamp], { account: updater.account }))
+    async function update(gigaLeaf: bigint, gigaIndex: bigint, leafFreshness: bigint) {
+        const { logs } = await receiptOf(await l1Adapter.write.updateLeaf([gigaLeaf, gigaIndex, leafFreshness], { account: updater.account }))
         return parseEventLogs({ abi: gigaBridge.abi, logs, eventName: "NewRoot" }).map((event) => event.args.root)
     }
 
@@ -66,7 +66,7 @@ describe("L1Adapter", async function () {
             const gigaIndex = await register()
             await update(5n, gigaIndex, 7n)
             assert.equal(await leafAt(gigaIndex), 5n)
-            assert.equal(await gigaBridge.read.leafTimeStamps([gigaIndex]), 7n, "the stamp of the caller did not reach GigaBridge")
+            assert.equal(await gigaBridge.read.leafFreshness([gigaIndex]), 7n, "the leafFreshness of the caller did not reach GigaBridge")
         })
 
         it("nobody else can, also not the owner", async function () {
@@ -79,13 +79,13 @@ describe("L1Adapter", async function () {
             assert.equal(await leafAt(gigaIndex), 0n)
         })
 
-        it("a lower stamp is stale: the leaf stays, the old value is only in leafHistory", async function () {
+        it("a lower leafFreshness is stale: the leaf stays, the old value is only in leafHistory", async function () {
             const gigaIndex = await register()
             await update(5n, gigaIndex, 7n)
             await update(6n, gigaIndex, 9n)
             await update(4n, gigaIndex, 8n) // stale, does not revert
             assert.equal(await leafAt(gigaIndex), 6n)
-            assert.equal(await gigaBridge.read.leafTimeStamps([gigaIndex]), 9n)
+            assert.equal(await gigaBridge.read.leafFreshness([gigaIndex]), 9n)
             assert.equal(await gigaBridge.read.leafHistory([gigaIndex, 4n]), true)
         })
 
@@ -96,8 +96,8 @@ describe("L1Adapter", async function () {
 
         it("only the owner sets another updater", async function () {
             const gigaIndex = await register()
-            await viem.assertions.revertWithCustomError(l1Adapter.write.setUpdater([gigaIndex, stranger.account.address], { account: stranger.account }), l1Adapter, "OnlyOwner")
-            await l1Adapter.write.setUpdater([gigaIndex, stranger.account.address], { account: owner.account })
+            await viem.assertions.revertWithCustomError(l1Adapter.write.setUpdater([gigaIndex, stranger.account.address, 0n], { account: stranger.account }), l1Adapter, "OnlyOwner")
+            await l1Adapter.write.setUpdater([gigaIndex, stranger.account.address, 0n], { account: owner.account })
             await viem.assertions.revertWithCustomError(l1Adapter.write.updateLeaf([5n, gigaIndex, 7n], { account: updater.account }), l1Adapter, "OnlyUpdater")
             await l1Adapter.write.updateLeaf([5n, gigaIndex, 7n], { account: stranger.account })
             assert.equal(await leafAt(gigaIndex), 5n)

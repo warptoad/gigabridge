@@ -104,17 +104,17 @@ export class GigaBridge {
 
     /**
      * Overwrites the gigaTree leaf at `index`. The connected wallet must be its registered updater.
-     * @param leafTimeStamp - how recent `value` is, the caller picks it. Any kind of stamp: unix time, a block number, a counter, etc.
-     * Lower than the stamp the leaf has now = stale: the tree does not change, `value` only lands in leafHistory so a syncTree can use it.
-     * The same stamp again overwrites, so always passing 0n works when you have no stamp.
+     * @param leafFreshness - how recent `value` is, the caller picks it. Any number that never goes down: the size of an insert only tree, a counter, a block number, etc.
+     * Lower than the leafFreshness the leaf has now = stale: the tree does not change, `value` only lands in leafHistory so a syncTree can use it.
+     * The same leafFreshness again overwrites, so always passing 0n works when you have no such number.
      * @param txOpts - the usual viem tx options (`WriteContractParameters`) (`gas`, `nonce`, …), minus `account`/`chain`
      * @notice when a leaf is stale, it will return the current root *not* a root with the stale leaf in it.
      * @returns {txHash, txReceipt, root, treeSize}
      */
-    private async _updateLeaf(value: bigint, index: bigint, leafTimeStamp: bigint, txOpts: ViemTxOpts = {}, { skipSync = false, ...syncOpts }: WriteSyncOpts = {}): Promise<RootResult> {
+    private async _updateLeaf(value: bigint, index: bigint, leafFreshness: bigint, txOpts: ViemTxOpts = {}, { skipSync = false, ...syncOpts }: WriteSyncOpts = {}): Promise<RootResult> {
         await this.init()
         if (this.walletClient === undefined) throw new Error('No wallet connected')
-        const txHash = await this.contract!.write.updateLeaf([value, index, leafTimeStamp], { account: this.walletClient.account, chain: this.walletClient.chain, ...txOpts })
+        const txHash = await this.contract!.write.updateLeaf([value, index, leafFreshness], { account: this.walletClient.account, chain: this.walletClient.chain, ...txOpts })
         const txReceipt = await this.publicClient.waitForTransactionReceipt({ hash: txHash })
         // the last one: a stale update emits NewRoot twice, first the root with the stale leaf, then the current root again
         const newRootEvent = parseEventLogs({
@@ -225,10 +225,10 @@ export class GigaBridge {
         }
     }
 
-    private async _setUpdaterOfLeafIndex(index: bigint, newUpdater: Address, txOpts: ViemTxOpts = {}): Promise<TxResult> {
+    private async _setUpdaterOfLeafIndex(index: bigint, newUpdater: Address, leafFreshness: bigint, txOpts: ViemTxOpts = {}): Promise<TxResult> {
         await this.init()
         if (this.walletClient === undefined) throw new Error('No wallet connected')
-        const txHash = await this.contract!.write.setUpdaterOfLeafIndex([index, newUpdater], { account: this.walletClient.account, chain: this.walletClient.chain, ...txOpts })
+        const txHash = await this.contract!.write.setUpdaterOfLeafIndex([index, newUpdater, leafFreshness], { account: this.walletClient.account, chain: this.walletClient.chain, ...txOpts })
         const txReceipt = await this.publicClient.waitForTransactionReceipt({ hash: txHash })
         return {
             txHash, txReceipt,

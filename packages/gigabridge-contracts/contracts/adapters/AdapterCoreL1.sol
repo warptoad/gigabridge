@@ -4,6 +4,18 @@ pragma solidity ^0.8.28;
 import {IGigaBridge} from "../gigabridge/interfaces/IGigaBridge.sol";
 import {AdapterLeaves} from "./AdapterLeaves.sol";
 
+// TODO warptoad needs to block messages from reaching gigaBridge if it detected a rollup upgraded their state transition function
+// We need to check history of upgrades NOT just version numbers or bytecode. Arbitrum security councel showed us that 
+// they can just upgrade to a backdoored state transition functions, do invalid state transition and then revert back to a old rollup version/bytecode
+// So L1 adapters should also allow a blocker to be set per gigaIndex. 
+// So warptoad can set an immutable contract that check "any upgrades to this rollup since i got deployed?"
+// If so i block it. 
+// (AFAIK this is really stupidly hard to detect with bassically all rollups, 
+// all i need i a fucking counter somewhere that ++ if shit changes.
+// But only anwser i get so far is "look at events", 
+// yeah bro let my immutable contract proof a whole damn chain of blockheaders up untill that dam message was passed, then do exclusion proof on EVERY FUCKING receiptsRoot in those blocks)
+
+
 /**
  * @title AdapterCoreL1
  * @notice the L1 half of the adapter of one L2, see AdapterCoreL2 for the other half. Together they are a way to talk
