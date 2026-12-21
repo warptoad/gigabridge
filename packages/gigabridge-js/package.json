@@ -1,15 +1,13 @@
 {
   "name": "@warptoad/gigabridge-js",
   "private": false,
-  "version": "0.0.12",
+  "version": "0.0.13",
   "description": "A viem js library to interact with the gigabridge and it's adapters",
   "main": "index.js",
   "repository": "https://github.com/warptoad/gigabridge/tree/main/packages/gigabridge-js",
   "author": "Jim Jim Valkema",
   "license": "MIT",
   "dependencies": {
-    "@aztec/bb.js": "3.0.0-nightly.20251030-2",
-    "@aztec/pxe": "^2.1.8",
     "@warptoad/skinny-fat-imt-js": "0.0.6",
     "@zk-kit/imt": "^2.0.0-beta.8",
     "@zk-kit/lean-imt": "2.2.5",

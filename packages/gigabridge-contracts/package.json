@@ -1,6 +1,6 @@
 {
   "name": "@warptoad/gigabridge-contracts",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "main": "index.js",
   "repository": "https://github.com/warptoad/gigabridge/packages/gigabridge-contracts",
   "author": "Jim Jim Valkema",

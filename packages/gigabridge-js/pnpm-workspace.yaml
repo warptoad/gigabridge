@@ -1,6 +1,0 @@
-allowBuilds:
-  c-kzg: set this to true or false
-  leveldown: set this to true or false
-  lmdb: set this to true or false
-  msgpackr-extract: set this to true or false
-  protobufjs: set this to true or false

@@ -21,7 +21,7 @@ import { GigaBridgeArtifact, L1AdapterArtifact, MockAdapterL1Artifact } from "@w
 ## deployed at
 GigaBridge has the same address on every chain it is deployed on.
 
-sepolia: [0x0075fC88C01e32DBBcb175418451397e9B30919A](https://sepolia.etherscan.io/address/0x0075fC88C01e32DBBcb175418451397e9B30919A)
+sepolia: [0x00AaF8B578E2A02D6EA0Ada754b5B5A78470919A](https://sepolia.etherscan.io/address/0x00AaF8B578E2A02D6EA0Ada754b5B5A78470919A)
 
 ## install
 The tests use the source of `../gigabridge-js`, so install both.
