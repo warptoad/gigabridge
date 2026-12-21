@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 
 import { network } from "hardhat";
-import { Address, getAddress, Hash, Log, parseEventLogs } from "viem";
+import { Address, getAddress, Hash, Log, parseEventLogs, zeroAddress } from "viem";
 import type { ContractReturnType } from "@nomicfoundation/hardhat-viem/types";
 
 import { FatImtContractName, FatImtReadContractName, GigaBridgeContractName, GigaBridgeContractTestType, SkinnyImtContractName, SkinnyImtReadContractName } from "../src/index.js";
@@ -44,8 +44,8 @@ describe("L1Adapter", async function () {
 
     /** registers a leaf at the adapter and hands back its giga index */
     async function register() {
-        const { logs } = await receiptOf(await l1Adapter.write.register([owner.account.address, updater.account.address]))
-        // GigaBridge emits a LeafRegistered with the same signature, so only take the one of the adapter
+        const { logs } = await receiptOf(await l1Adapter.write.register([owner.account.address, updater.account.address, zeroAddress]))
+        // GigaBridge emits a LeafRegistered too, so only take the one of the adapter
         const adapterLogs = logs.filter((log: Log) => getAddress(log.address) === getAddress(l1Adapter.address))
         return parseEventLogs({ abi: l1Adapter.abi, logs: adapterLogs, eventName: "LeafRegistered" })[0].args.gigaIndex
     }

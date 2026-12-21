@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 
 import { network } from "hardhat";
-import { Address, getAddress, Hash, Log, parseEventLogs } from "viem";
+import { Address, getAddress, Hash, Log, parseEventLogs, zeroAddress } from "viem";
 import type { ContractReturnType } from "@nomicfoundation/hardhat-viem/types";
 
 import { FatImtContractName, FatImtReadContractName, GigaBridgeContractName, GigaBridgeContractTestType, SkinnyImtContractName, SkinnyImtReadContractName } from "../src/index.js";
@@ -52,7 +52,7 @@ describe("leafFreshness and the block number of the L2", async function () {
     const receiptOf = async (hash: Hash) => await publicClient.waitForTransactionReceipt({ hash })
     const sameAddress = (actual: Address, expected: Address, message?: string) => assert.equal(getAddress(actual), getAddress(expected), message)
 
-    /** the gigaIndex in the `LeafRegistered` of `adapterAddress`. GigaBridge emits one with the same signature */
+    /** the gigaIndex in the `LeafRegistered` of `adapterAddress`. GigaBridge emits a LeafRegistered too */
     function registeredIndex(logs: Log[], adapterAddress: Address) {
         const adapterLogs = logs.filter((log: Log) => getAddress(log.address) === getAddress(adapterAddress))
         return parseEventLogs({ abi: l1Half.abi, logs: adapterLogs, eventName: "LeafRegistered" })[0].args.gigaIndex
@@ -60,13 +60,13 @@ describe("leafFreshness and the block number of the L2", async function () {
 
     /** registers a leaf at the L1 half and hands back its giga index */
     async function registerAtL1Half() {
-        const { logs } = await receiptOf(await l1Half.write.register([owner.account.address, updater.account.address]))
+        const { logs } = await receiptOf(await l1Half.write.register([owner.account.address, updater.account.address, zeroAddress]))
         return registeredIndex(logs, l1Half.address)
     }
 
     /** registers a leaf at L1Adapter and hands back its giga index */
     async function registerAtL1Adapter() {
-        const { logs } = await receiptOf(await l1Adapter.write.register([owner.account.address, updater.account.address]))
+        const { logs } = await receiptOf(await l1Adapter.write.register([owner.account.address, updater.account.address, zeroAddress]))
         return registeredIndex(logs, l1Adapter.address)
     }
 

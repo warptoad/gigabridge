@@ -31,18 +31,25 @@ export { default as IGigaAdapterL1Artifact } from "../artifacts/contracts/adapte
 export { default as IGigaRootReceiverArtifact } from "../artifacts/contracts/adapters/interfaces/IGigaRootReceiver.sol/IGigaRootReceiver.json" with {type: "json"}
 export { default as ISyncRootReceiverArtifact } from "../artifacts/contracts/adapters/interfaces/ISyncRootReceiver.sol/ISyncRootReceiver.json" with {type: "json"}
 export { default as IMessageReceiverArtifact } from "../artifacts/contracts/adapters/interfaces/IMessageReceiver.sol/IMessageReceiver.json" with {type: "json"}
+export { default as IGigaBlockerArtifact } from "../artifacts/contracts/adapters/interfaces/IGigaBlocker.sol/IGigaBlocker.json" with {type: "json"}
 
-// mocks, test only: an adapter without a rollup (a relayer account hands the messages over) and receivers
+// mocks, test only: an adapter without a rollup (a relayer account hands the messages over), receivers and blockers
 export const MockAdapterL1ContractName = "MockAdapterL1"
 export const MockAdapterL2ContractName = "MockAdapterL2"
 export const MockReceiverContractName = "MockReceiver"
 export const MockGigaRootOnlyReceiverContractName = "MockGigaRootOnlyReceiver"
+export const MockViewBlockerContractName = "MockViewBlocker"
+export const MockStatefulBlockerContractName = "MockStatefulBlocker"
 export type MockAdapterL1ContractTestType = ContractReturnType<typeof MockAdapterL1ContractName>
 export type MockAdapterL2ContractTestType = ContractReturnType<typeof MockAdapterL2ContractName>
 export type MockReceiverContractTestType = ContractReturnType<typeof MockReceiverContractName>
 export type MockGigaRootOnlyReceiverContractTestType = ContractReturnType<typeof MockGigaRootOnlyReceiverContractName>
+export type MockViewBlockerContractTestType = ContractReturnType<typeof MockViewBlockerContractName>
+export type MockStatefulBlockerContractTestType = ContractReturnType<typeof MockStatefulBlockerContractName>
 
 export { default as MockAdapterL1Artifact } from "../artifacts/contracts/mocks/MockAdapterL1.sol/MockAdapterL1.json" with {type: "json"}
 export { default as MockAdapterL2Artifact } from "../artifacts/contracts/mocks/MockAdapterL2.sol/MockAdapterL2.json" with {type: "json"}
 export { default as MockReceiverArtifact } from "../artifacts/contracts/mocks/MockReceiver.sol/MockReceiver.json" with {type: "json"}
 export { default as MockGigaRootOnlyReceiverArtifact } from "../artifacts/contracts/mocks/MockGigaRootOnlyReceiver.sol/MockGigaRootOnlyReceiver.json" with {type: "json"}
+export { default as MockViewBlockerArtifact } from "../artifacts/contracts/mocks/MockViewBlocker.sol/MockViewBlocker.json" with {type: "json"}
+export { default as MockStatefulBlockerArtifact } from "../artifacts/contracts/mocks/MockStatefulBlocker.sol/MockStatefulBlocker.json" with {type: "json"}

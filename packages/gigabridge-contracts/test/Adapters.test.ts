@@ -55,8 +55,8 @@ describe("adapter of an L2", async function () {
 
     /** registers a leaf at the L1 half and hands back its giga index */
     async function register(updaterAddress: Address = updater.account.address) {
-        const { logs } = await receiptOf(await l1Half.write.register([owner.account.address, updaterAddress]))
-        // GigaBridge emits a LeafRegistered with the same signature, so only take the one of the adapter
+        const { logs } = await receiptOf(await l1Half.write.register([owner.account.address, updaterAddress, zeroAddress]))
+        // GigaBridge emits a LeafRegistered too, so only take the one of the adapter
         const adapterLogs = logs.filter((log: Log) => getAddress(log.address) === getAddress(l1Half.address))
         return parseEventLogs({ abi: l1Half.abi, logs: adapterLogs, eventName: "LeafRegistered" })[0].args.gigaIndex
     }

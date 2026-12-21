@@ -5,8 +5,9 @@ pragma solidity ^0.8.28;
 /// contracts on an L2: registering from the L2 would need a round trip, and that takes a week on an optimistic rollup.
 /// For an L2 this is the L1 half of its adapter (AdapterCoreL1), for L1 itself it is L1Adapter
 interface IGigaAdapterL1 {
-    event LeafRegistered(address indexed owner, address indexed updater, uint256 indexed gigaIndex);
+    event LeafRegistered(address indexed owner, address indexed updater, uint256 indexed gigaIndex, address blocker);
     event UpdaterSet(uint256 indexed gigaIndex, address indexed updater, uint256 leafFreshness);
+    event BlockerSet(uint256 indexed gigaIndex, address indexed blocker);
     event OwnerTransferred(uint256 indexed gigaIndex, address indexed owner);
     /**
      * @notice a giga leaf from the updater of `gigaIndex` went to GigaBridge. Also emitted for a stale one, that
@@ -21,15 +22,20 @@ interface IGigaAdapterL1 {
 
     error OnlyOwner(uint256 gigaIndex, address inCorrectCaller);
     error OnlyUpdater(uint256 gigaIndex, address inCorrectCaller);
+    /// @dev `blocker` said no to a giga leaf for `gigaIndex`
+    error Blocked(uint256 gigaIndex, address blocker);
 
     /**
      * @notice registers a new leaf in the giga tree, its value is 0 until `_updater` updates it. Anyone can call this
-     * @param _owner: an address on L1, the only one that can call `setUpdater` and `transferOwner` for this leaf
+     * @param _owner: an address on L1, the only one that can call `setUpdater`, `setBlocker` and `transferOwner` for
+     * this leaf. address(0) = nobody, the updater and blocker of the leaf can never change
      * @param _updater: an address on the chain of this adapter, the only one that can change the leaf.
      * ex: on the adapter of Base it is an address on Base
+     * @param _blocker: a contract on L1 that can stop giga leaves for this leaf, see IGigaBlocker. address(0) = no
+     * blocker: nothing is called, every giga leaf of the updater goes to GigaBridge
      * @return _gigaIndex the index of the new leaf in the giga tree, the next free one
      */
-    function register(address _owner, address _updater) external returns (uint256 _gigaIndex);
+    function register(address _owner, address _updater, address _blocker) external returns (uint256 _gigaIndex);
 
     /**
      * @notice only the owner of `_gigaIndex` can call this
@@ -40,7 +46,11 @@ interface IGigaAdapterL1 {
      */
     function setUpdater(uint256 _gigaIndex, address _newUpdater, uint256 _leafFreshness) external;
 
-    /// @notice only the owner of `_gigaIndex` can call this. address(0) = nobody, the updater can never change again
+    /// @notice only the owner of `_gigaIndex` can call this. address(0) = no blocker from now on
+    function setBlocker(uint256 _gigaIndex, address _newBlocker) external;
+
+    /// @notice only the owner of `_gigaIndex` can call this. address(0) = nobody, the updater and blocker can never
+    /// change again
     function transferOwner(uint256 _gigaIndex, address _newOwner) external;
 
     /**
@@ -53,4 +63,6 @@ interface IGigaAdapterL1 {
     function owners(uint256 _gigaIndex) external view returns (address);
 
     function updaters(uint256 _gigaIndex) external view returns (address);
+
+    function blockers(uint256 _gigaIndex) external view returns (address);
 }
