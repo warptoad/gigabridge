@@ -82,7 +82,7 @@ describe("leafFreshness", async function () {
             assert.equal(await gigaBridgeContract.read.leafFreshness([2n]), 10n)
             assert.equal(returnedRoot, await gigaBridgeContract.read.gigaRoot())
             assert.deepEqual(eventNames, ["UpdatedLeaf", "NewRoot"])
-            assert.deepEqual(await gigaBridgeContract.read.rootHistory([returnedRoot]), [RootType.GIGA_ROOT, 8n])
+            assert.deepEqual((await gigaBridgeContract.read.rootHistory([returnedRoot])).slice(0, 2), [RootType.GIGA_ROOT, 8n])
         })
 
         it("the same leafFreshness overwrites, ex: someone without such a number always passes 0", async function () {
@@ -111,8 +111,8 @@ describe("leafFreshness", async function () {
 
             // the root in between is a SYNC_ROOT with the size of the giga tree, the current root is still a GIGA_ROOT
             assert.equal(newRoots[1], rootBefore)
-            assert.deepEqual(await gigaBridgeContract.read.rootHistory([newRoots[0]]), [RootType.SYNC_ROOT, 8n])
-            assert.deepEqual(await gigaBridgeContract.read.rootHistory([rootBefore]), [RootType.GIGA_ROOT, 8n])
+            assert.deepEqual((await gigaBridgeContract.read.rootHistory([newRoots[0]])).slice(0, 2), [RootType.SYNC_ROOT, 8n])
+            assert.deepEqual((await gigaBridgeContract.read.rootHistory([rootBefore])).slice(0, 2), [RootType.GIGA_ROOT, 8n])
 
             // a newer one still goes in after it
             await update(201n, 2n, 11n); leaves[2] = 201n
@@ -143,7 +143,7 @@ describe("leafFreshness", async function () {
             await update(600n, 2n, 10n)
             const { newRoots } = await update(500n, 2n, 3n)
             assert.equal(newRoots[0], rootWithA)
-            assert.deepEqual(await gigaBridgeContract.read.rootHistory([rootWithA]), [RootType.GIGA_ROOT, 8n])
+            assert.deepEqual((await gigaBridgeContract.read.rootHistory([rootWithA])).slice(0, 2), [RootType.GIGA_ROOT, 8n])
         })
 
         it("is the current root when the stale value is the value the leaf has now", async function () {
@@ -152,18 +152,18 @@ describe("leafFreshness", async function () {
             assert.equal(isStale, true)
             assert.equal(returnedRoot, rootBefore)
             assert.deepEqual(newRoots, [rootBefore, rootBefore])
-            assert.deepEqual(await gigaBridgeContract.read.rootHistory([rootBefore]), [RootType.GIGA_ROOT, 8n])
+            assert.deepEqual((await gigaBridgeContract.read.rootHistory([rootBefore])).slice(0, 2), [RootType.GIGA_ROOT, 8n])
             assert.deepEqual(await treeLeaves(), leaves)
         })
 
         it("becomes a GIGA_ROOT when the giga tree reaches it later", async function () {
             await update(200n, 2n, 10n)
             const { newRoots } = await update(999n, 2n, 5n)
-            assert.deepEqual(await gigaBridgeContract.read.rootHistory([newRoots[0]]), [RootType.SYNC_ROOT, 8n])
+            assert.deepEqual((await gigaBridgeContract.read.rootHistory([newRoots[0]])).slice(0, 2), [RootType.SYNC_ROOT, 8n])
             // now 999 really becomes the leaf, the tree is the one it was in between
             const { returnedRoot } = await update(999n, 2n, 11n)
             assert.equal(returnedRoot, newRoots[0])
-            assert.deepEqual(await gigaBridgeContract.read.rootHistory([newRoots[0]]), [RootType.GIGA_ROOT, 8n])
+            assert.deepEqual((await gigaBridgeContract.read.rootHistory([newRoots[0]])).slice(0, 2), [RootType.GIGA_ROOT, 8n])
         })
     })
 

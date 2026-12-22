@@ -40,8 +40,8 @@ import { Worker } from "node:worker_threads";
 import { task } from "hardhat/config";
 import { predictCreate2Address, DEFAULT_CREATE2_FACTORY } from "@warptoad/skinny-fat-imt-js/create2";
 
-import { CONTRACTS, DEFAULT_OUT_DIR } from "./create2Config.js";
-import { makeCreate2Linked, publishedLibraries, readSalts, saltsPathFor, writeSalt } from "./create2Utils.js";
+import { CONTRACTS, DEFAULT_OUT_DIR } from "./create2Config.ts";
+import { makeCreate2Linked, publishedLibraries, readSalts, saltsPathFor, writeSalt } from "./create2Utils.ts";
 
 /** How many attempts a worker makes between progress reports. */
 const REPORT_EVERY = 5_000_000;

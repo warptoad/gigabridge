@@ -21,7 +21,7 @@ import type { ArtifactManager } from "hardhat/types/artifacts";
 import { isHex, size, type Address, type Hex } from "viem";
 import { makeCreate2, predictCreate2Address, type Create2Artifact } from "@warptoad/skinny-fat-imt-js/create2";
 
-import { DEFAULT_OUT_DIR, DEFAULT_SALT, LIBRARY_PACKAGES } from "./create2Config.js";
+import { DEFAULT_OUT_DIR, DEFAULT_SALT, LIBRARY_PACKAGES } from "./create2Config.ts";
 
 export const artifactPathFor = (outDir: string, contract: string) => `${outDir}/${contract}.create2.json`;
 

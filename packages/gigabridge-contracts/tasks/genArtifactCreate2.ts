@@ -23,7 +23,7 @@ import { task } from "hardhat/config";
 import type { Hex } from "viem";
 import { predictCreate2Address } from "@warptoad/skinny-fat-imt-js/create2";
 
-import { CONTRACTS, DEFAULT_OUT_DIR } from "./create2Config.js";
+import { CONTRACTS, DEFAULT_OUT_DIR } from "./create2Config.ts";
 import {
     artifactPathFor,
     makeCreate2Linked,
@@ -31,7 +31,7 @@ import {
     resolveSalts,
     saltsPathFor,
     writeSalts,
-} from "./create2Utils.js";
+} from "./create2Utils.ts";
 
 export default task("gen-artifact-create2", "Freeze contracts into CREATE2 artifacts")
     .addVariadicArgument({

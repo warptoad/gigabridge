@@ -6,7 +6,7 @@ import {IGigaBridge} from "../gigabridge/interfaces/IGigaBridge.sol";
 
 /// @dev Test-only L2 half of an adapter, see MockAdapterL1 for the other half. There is no rollup here: a message to
 /// L1 is only an event, and a message from L1 is handed in by `relayer`, a test account that plays the rollup.
-/// ex: MockAdapterL1 on L1 emits `RootToL2` -> relayer calls `mockRootFromL1` here with those 3 values
+/// ex: MockAdapterL1 on L1 emits `RootToL2` -> relayer calls `mockRootFromL1` here with those 4 values
 contract MockAdapterL2 is AdapterCoreL2 {
     /// @notice the only address that can hand in a message. A real rollup adapter checks that `l1Adapter` sent it
     address public immutable relayer;
@@ -30,9 +30,14 @@ contract MockAdapterL2 is AdapterCoreL2 {
         emit GigaLeafToL1(_gigaLeaf, _gigaIndex, _leafFreshness, _l2BlockNumber, _l2Sender);
     }
 
-    function mockRootFromL1(uint256 _root, IGigaBridge.RootType _rootType, uint256 _treeSize) external {
+    function mockRootFromL1(
+        uint256 _root,
+        IGigaBridge.RootType _rootType,
+        uint256 _treeSize,
+        uint256 _gigaCounter
+    ) external {
         if (msg.sender != relayer) revert OnlyRelayer(msg.sender);
-        _receiveRoot(_root, _rootType, _treeSize);
+        _receiveRoot(_root, _rootType, _treeSize, _gigaCounter);
     }
 
     function mockMessageFromL1(address _l1Sender, address _target, bytes calldata _data) external {

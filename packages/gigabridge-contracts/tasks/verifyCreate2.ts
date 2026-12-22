@@ -23,8 +23,8 @@ import {
     type Create2Artifact,
 } from "@warptoad/skinny-fat-imt-js/create2";
 
-import { CONTRACTS, DEFAULT_OUT_DIR } from "./create2Config.js";
-import { artifactPathFor, resolveSalts } from "./create2Utils.js";
+import { CONTRACTS, DEFAULT_OUT_DIR } from "./create2Config.ts";
+import { artifactPathFor, resolveSalts } from "./create2Utils.ts";
 
 export default task("verify-create2", "Verify deployed CREATE2 artifacts on Etherscan and Sourcify")
     .addVariadicArgument({

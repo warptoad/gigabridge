@@ -28,8 +28,14 @@ interface IGigaAdapter {
      * were sent there, on L1 it is every root GigaBridge has
      * @return rootType GIGA_ROOT or SYNC_ROOT. NOT_A_ROOT = this adapter does not know `_root`
      * @return treeSize amount of leaves the tree had at `_root`
+     * @return gigaCounter the count the giga tree was at when `_root` was made, see `GigaBridge.gigaCounter`. It goes
+     * up by one on every update of the giga tree, so of 2 giga roots the one with the higher count is more recent.
+     * A sync root has the count the giga tree was at when the sync tree was made
      */
-    function rootHistory(uint256 _root) external view returns (IGigaBridge.RootType rootType, uint256 treeSize);
+    function rootHistory(uint256 _root)
+        external
+        view
+        returns (IGigaBridge.RootType rootType, uint104 treeSize, uint104 gigaCounter);
 
     /// @notice gives a giga root this adapter knows to `_receiver`, see IGigaRootReceiver.
     /// Only a GIGA_ROOT in `rootHistory` gets through. Anyone can call this, for any receiver

@@ -1,6 +1,6 @@
 {
   "name": "@warptoad/gigabridge-contracts",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "main": "index.js",
   "repository": "https://github.com/warptoad/gigabridge/packages/gigabridge-contracts",
   "author": "Jim Jim Valkema",
@@ -23,7 +23,7 @@
   },
   "dependencies": {
     "@warptoad/fat-imt.sol": "0.0.11",
-    "@warptoad/skinny-fat-imt-js": "^0.0.7",
+    "@warptoad/skinny-fat-imt-js": "0.0.8",
     "@warptoad/skinny-imt.sol": "0.0.11",
     "@zk-kit/lean-imt": "^2.2.5",
     "@zkpassport/poseidon2": "^0.6.2",

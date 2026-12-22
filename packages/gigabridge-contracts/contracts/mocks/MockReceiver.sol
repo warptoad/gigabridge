@@ -13,24 +13,29 @@ contract MockReceiver is IGigaRootReceiver, ISyncRootReceiver, IMessageReceiver 
     uint256 public gigaRoot;
     uint256 public gigaRootTreeSize;
 
+    uint256 public gigaRootGigaCounter;
+
     address public syncRootAdapter;
     uint256 public syncRoot;
     uint256 public syncRootTreeSize;
+    uint256 public syncRootGigaCounter;
 
     address public messageAdapter;
     address public l1Sender;
     bytes public data;
 
-    function receiveGigaRoot(uint256 _gigaRoot, uint256 _treeSize) external {
+    function receiveGigaRoot(uint256 _gigaRoot, uint256 _treeSize, uint256 _gigaCounter) external {
         gigaRootAdapter = msg.sender;
         gigaRoot = _gigaRoot;
         gigaRootTreeSize = _treeSize;
+        gigaRootGigaCounter = _gigaCounter;
     }
 
-    function receiveSyncRoot(uint256 _syncRoot, uint256 _treeSize) external {
+    function receiveSyncRoot(uint256 _syncRoot, uint256 _treeSize, uint256 _gigaCounter) external {
         syncRootAdapter = msg.sender;
         syncRoot = _syncRoot;
         syncRootTreeSize = _treeSize;
+        syncRootGigaCounter = _gigaCounter;
     }
 
     function receiveMessage(address _l1Sender, bytes calldata _data) external {

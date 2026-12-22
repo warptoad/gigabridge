@@ -35,9 +35,12 @@ interface IGigaBridge {
         SYNC_ROOT
     }
 
+    // all 3 fit in one storage slot (8 + 104 + 104 = 216 bits), that is why the 2 numbers are not uint256.
+    // Both the same size: every leaf in a tree took at least one count, so treeSize is never higher than gigaCounter
     struct RootData {
         RootType rootType;
-        uint256 treeSize; // amount of leaves. The depth of the tree follows from it: the smallest where 2^depth >= treeSize
+        uint104 treeSize; // amount of leaves. The depth of the tree follows from it: the smallest where 2^depth >= treeSize
+        uint104 gigaCounter; // the count the giga tree was at when this root was put in rootHistory, see `gigaCounter`
     }
 
     // functions
@@ -52,6 +55,8 @@ interface IGigaBridge {
     function indexPerOwner(uint256 _gigaIndex) external view returns (address);
     function indexPerUpdater(uint256 _gigaIndex) external view returns (address);
     function leafFreshness(uint256 _gigaIndex) external view returns (uint256);
-    // the fields of RootData. A root that never existed gives NOT_A_ROOT and 0
-    function rootHistory(uint256 _root) external view returns (RootType rootType, uint256 treeSize);
+    // counts the updates of the giga tree: +1 on every registerNewLeaf and updateLeaf. Starts at 1
+    function gigaCounter() external view returns (uint104);
+    // the fields of RootData. A root that never existed gives NOT_A_ROOT, 0 and 0
+    function rootHistory(uint256 _root) external view returns (RootType rootType, uint104 treeSize, uint104 gigaCounter);
 }

@@ -6,5 +6,7 @@ pragma solidity ^0.8.28;
 interface ISyncRootReceiver {
     /// @param _syncRoot: a root of a sync tree made in GigaBridge on L1, see `GigaBridge.createNewSyncTree`
     /// @param _treeSize: amount of leaves the sync tree had
-    function receiveSyncRoot(uint256 _syncRoot, uint256 _treeSize) external;
+    /// @param _gigaCounter: the count the giga tree was at when the sync tree was made, see `GigaBridge.gigaCounter`.
+    /// It says nothing about how recent the leaves in the sync tree are
+    function receiveSyncRoot(uint256 _syncRoot, uint256 _treeSize, uint256 _gigaCounter) external;
 }

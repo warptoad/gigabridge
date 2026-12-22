@@ -28,9 +28,12 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
     uint256 public gigaTreeId;
     uint256 public syncTreeId;
 
-    // @TODO store and bridge over timestamp when gigaRoot got updated
-    // so consuming contracts can check if it is too stale
-    // Not built: Warptoad does not need it right now
+    // counts the updates of the giga tree: +1 on every registerNewLeaf and updateLeaf, also when the update was stale
+    // and the giga root ends where it started. Starts at 1, so 0 in rootHistory always means: not in there.
+    // Every root in rootHistory remembers the count it was made at, and adapters bridge that number over with the root.
+    // So a consuming contract can tell which giga root is the most recent one, ex: Warptoad on an L2, where roots can
+    // arrive in another order than they were made in. The root the giga tree has now always has this count
+    uint104 public gigaCounter = 1;
 
     // root type is stored here for consuming contract to distinguish between a syncRoot and a gigaRoot
     // size is here so merkle proofs can also be verified of which index they belong, 
@@ -98,10 +101,8 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
         indexPerUpdater[_gigaIndex] = _updater;
 
         // update root
-        rootHistory[_root] = RootData({
-            rootType: RootType.GIGA_ROOT,
-            treeSize: gigaTree.treeData.size
-        });
+        gigaCounter++;
+        _addRootToHistory(_root, RootType.GIGA_ROOT, gigaTree.treeData.size);
         return (_root, _gigaIndex);
     }
 
@@ -115,6 +116,9 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
      */
     function updateLeaf(uint256 _gigaLeaf, uint256 _gigaIndex, uint256 _leafFreshness) public override returns (uint256 _root) {
         require(indexPerUpdater[_gigaIndex] == msg.sender, "msg.sender is not an authorized updater for this _gigaIndex");
+
+        // once per call, stale or not. A stale update puts 2 roots in rootHistory, both get this count
+        gigaCounter++;
 
         bool _isStale = _leafFreshness < leafFreshness[_gigaIndex];
         if (_isStale) {
@@ -140,11 +144,25 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
         leafHistory[_gigaIndex][_gigaLeaf] = true;
 
         // update root
-        // a GIGA_ROOT always goes in. A SYNC_ROOT only when the root is new, so a giga root never becomes a sync root
-        if (_rootType == RootType.GIGA_ROOT || rootHistory[_root].rootType == RootType.NOT_A_ROOT) {
+        _addRootToHistory(_root, _rootType, gigaTree.treeData.size);
+    }
+
+    /**
+     * @dev puts `_root` in rootHistory, stamped with the count the giga tree is at now.
+     * A GIGA_ROOT always goes in. ex: the giga tree gets a root it had before, then that root gets the new count.
+     * A SYNC_ROOT goes in when the root is new or a sync root already, then it gets the new count too.
+     * A SYNC_ROOT never touches a giga root: it stays a giga root, and keeps the count the giga tree had it at.
+     * ex: without that, anyone could make a sync tree with the leaves of an old giga root, and that old giga root
+     * would look like the most recent one
+     */
+    function _addRootToHistory(uint256 _root, RootType _rootType, uint256 _treeSize) internal {
+        // put in gigaRoot? Yes alway put it in, even if it mean overwritting
+        // Or write if root in history is not GIGA_ROOT. So if it is not there or if it is a syncRoot
+        if (_rootType == RootType.GIGA_ROOT || rootHistory[_root].rootType != RootType.GIGA_ROOT) {
             rootHistory[_root] = RootData({
                 rootType: _rootType,
-                treeSize: gigaTree.treeData.size
+                treeSize: uint104(_treeSize),
+                gigaCounter: gigaCounter
             });
         }
     }
@@ -188,19 +206,10 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
         }
 
         uint256 _root = SkinnyIMTPoseidon2Read.root(syncTree);
-        addSyncRootToHistory(_root);
+        // a sync root is stamped with the count of the giga tree, not with the leafFreshness of its leaves.
+        // The same sync root made again later gets the new count
+        _addRootToHistory(_root, RootType.SYNC_ROOT, syncTree.size);
         SkinnyIMTPoseidon2WriteEvent.reset(syncTree);
-    }
-
-    function addSyncRootToHistory(uint256 _root) internal {
-        // this to prevent a syncRoot becoming a gigaRoot
-        if (rootHistory[_root].rootType == RootType.NOT_A_ROOT) {
-            rootHistory[_root] = RootData({
-                rootType: RootType.SYNC_ROOT,
-                treeSize: syncTree.size
-            });
-        }
-        // else { it's already in there, same root and size, just a GIGA_ROOT instead }
     }
 
     function transferOwnerOfLeafIndex(uint256 _gigaIndex, address _newOwner) public override {

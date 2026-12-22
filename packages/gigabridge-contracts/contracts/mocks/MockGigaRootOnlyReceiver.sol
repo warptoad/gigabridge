@@ -9,8 +9,11 @@ contract MockGigaRootOnlyReceiver is IGigaRootReceiver {
     uint256 public gigaRoot;
     uint256 public gigaRootTreeSize;
 
-    function receiveGigaRoot(uint256 _gigaRoot, uint256 _treeSize) external {
+    uint256 public gigaRootGigaCounter;
+
+    function receiveGigaRoot(uint256 _gigaRoot, uint256 _treeSize, uint256 _gigaCounter) external {
         gigaRoot = _gigaRoot;
         gigaRootTreeSize = _treeSize;
+        gigaRootGigaCounter = _gigaCounter;
     }
 }

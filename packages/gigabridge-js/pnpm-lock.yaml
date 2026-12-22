@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@warptoad/skinny-fat-imt-js':
-        specifier: 0.0.6
-        version: 0.0.6(viem@2.55.15(typescript@5.9.3)(zod@3.25.76))
+        specifier: 0.0.8
+        version: 0.0.8(viem@2.55.15(typescript@5.9.3)(zod@3.25.76))
       '@zk-kit/imt':
         specifier: ^2.0.0-beta.8
         version: 2.0.0-beta.8
@@ -73,8 +73,8 @@ packages:
   '@types/node@25.9.13':
     resolution: {integrity: sha512-vzPPlEs2Veumo9M6+khDmALe3ToEonwvctSNFye/nwEFS3KhUzyxCKfZkbZLnDi03qF4PfUiB81X7thgjAbntg==}
 
-  '@warptoad/skinny-fat-imt-js@0.0.6':
-    resolution: {integrity: sha512-jvtclk2t8Uf594uT2DHOyRFsLxRL3tXz7PJfHUCiNWigoPPNhQUfN9U2lfIohOdBBA3Eqr2kmMVNUeR1rz3MZw==}
+  '@warptoad/skinny-fat-imt-js@0.0.8':
+    resolution: {integrity: sha512-sTkaqA9fy7QekfRZwCX2pXZx66F9W00aImU/hGr1Zhc29um9TyKKloAbva/XbzrfH7RZ+3zfeuibf0uSLQJmNg==}
     engines: {node: '>=22'}
     peerDependencies:
       viem: ^2.47.6
@@ -227,7 +227,7 @@ snapshots:
     dependencies:
       undici-types: 7.24.6
 
-  '@warptoad/skinny-fat-imt-js@0.0.6(viem@2.55.15(typescript@5.9.3)(zod@3.25.76))':
+  '@warptoad/skinny-fat-imt-js@0.0.8(viem@2.55.15(typescript@5.9.3)(zod@3.25.76))':
     dependencies:
       '@zk-kit/lean-imt': 2.2.5
       '@zkpassport/poseidon2': 0.6.2

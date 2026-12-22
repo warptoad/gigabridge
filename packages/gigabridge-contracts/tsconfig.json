@@ -2,6 +2,9 @@
     "extends": "../../tsconfig.json",
     "compilerOptions": {
         "noEmit": false,
+        // hardhat.config.ts and tasks/ import each other with ".ts", see the note in hardhat.config.ts.
+        // This allows that, and writes ".js" in dist
+        "rewriteRelativeImportExtensions": true,
         // "rootDir": "./",
     },
     "include": [

@@ -37,22 +37,28 @@ contract L1Adapter is AdapterLeaves, IGigaAdapter {
     }
 
     /// @notice straight from GigaBridge, it is on the same chain
-    function rootHistory(uint256 _root) public view returns (IGigaBridge.RootType rootType, uint256 treeSize) {
+    function rootHistory(uint256 _root)
+        public
+        view
+        returns (IGigaBridge.RootType rootType, uint104 treeSize, uint104 gigaCounter)
+    {
         return gigaBridge.rootHistory(_root);
     }
 
-    /// @notice gives `_receiver` a root the giga tree has or had, and its size. Anyone can call this, for any receiver
+    /// @notice gives `_receiver` a root the giga tree has or had, with its size and gigaCounter. Anyone can call this,
+    /// for any receiver
     function pushGigaRoot(address _receiver, uint256 _gigaRoot) external {
-        (IGigaBridge.RootType _rootType, uint256 _treeSize) = rootHistory(_gigaRoot);
+        (IGigaBridge.RootType _rootType, uint256 _treeSize, uint256 _gigaCounter) = rootHistory(_gigaRoot);
         if (_rootType != IGigaBridge.RootType.GIGA_ROOT) revert UnknownGigaRoot(_gigaRoot);
-        IGigaRootReceiver(_receiver).receiveGigaRoot(_gigaRoot, _treeSize);
+        IGigaRootReceiver(_receiver).receiveGigaRoot(_gigaRoot, _treeSize, _gigaCounter);
     }
 
-    /// @notice gives `_receiver` a sync root from GigaBridge, and its size. Anyone can call this, for any receiver
+    /// @notice gives `_receiver` a sync root from GigaBridge, with its size and gigaCounter. Anyone can call this, for
+    /// any receiver
     function pushSyncRoot(address _receiver, uint256 _syncRoot) external {
-        (IGigaBridge.RootType _rootType, uint256 _treeSize) = rootHistory(_syncRoot);
+        (IGigaBridge.RootType _rootType, uint256 _treeSize, uint256 _gigaCounter) = rootHistory(_syncRoot);
         if (_rootType != IGigaBridge.RootType.SYNC_ROOT) revert UnknownSyncRoot(_syncRoot);
-        ISyncRootReceiver(_receiver).receiveSyncRoot(_syncRoot, _treeSize);
+        ISyncRootReceiver(_receiver).receiveSyncRoot(_syncRoot, _treeSize, _gigaCounter);
     }
 
     /// @notice on L1 a message is one call: `_target` gets it right away, in the same tx. Anyone can call this.

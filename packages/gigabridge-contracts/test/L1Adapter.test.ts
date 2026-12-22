@@ -108,9 +108,9 @@ describe("L1Adapter", async function () {
         it("rootHistory is the one of GigaBridge", async function () {
             const gigaIndex = await register()
             const [gigaRoot] = await update(5n, gigaIndex, 7n)
-            assert.deepEqual(await l1Adapter.read.rootHistory([gigaRoot]), [RootType.GIGA_ROOT, 1n])
+            assert.deepEqual((await l1Adapter.read.rootHistory([gigaRoot])).slice(0, 2), [RootType.GIGA_ROOT, 1n])
             assert.deepEqual(await l1Adapter.read.rootHistory([gigaRoot]), await gigaBridge.read.rootHistory([gigaRoot]))
-            assert.deepEqual(await l1Adapter.read.rootHistory([123n]), [RootType.NOT_A_ROOT, 0n])
+            assert.deepEqual(await l1Adapter.read.rootHistory([123n]), [RootType.NOT_A_ROOT, 0n, 0n])
         })
 
         it("pushGigaRoot hands out the current giga root and one the tree had before", async function () {
@@ -131,7 +131,7 @@ describe("L1Adapter", async function () {
             await update(6n, gigaIndex, 9n)
             // a stale giga leaf makes 2 roots: the one with the stale leaf is a SYNC_ROOT, then the current GIGA_ROOT again
             const [syncRoot, gigaRoot] = await update(4n, gigaIndex, 8n)
-            assert.deepEqual(await l1Adapter.read.rootHistory([syncRoot]), [RootType.SYNC_ROOT, 1n])
+            assert.deepEqual((await l1Adapter.read.rootHistory([syncRoot])).slice(0, 2), [RootType.SYNC_ROOT, 1n])
 
             await viem.assertions.revertWithCustomErrorWithArgs(l1Adapter.write.pushGigaRoot([receiver.address, syncRoot]), l1Adapter, "UnknownGigaRoot", [syncRoot])
             await viem.assertions.revertWithCustomErrorWithArgs(l1Adapter.write.pushSyncRoot([receiver.address, gigaRoot]), l1Adapter, "UnknownSyncRoot", [gigaRoot])

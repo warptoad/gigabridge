@@ -27,8 +27,9 @@ abstract contract AdapterCoreL2 is IGigaAdapter {
     address public immutable initializer;
     /// @notice the other half on L1, the only sender a message is accepted from. Zero until `initialize`
     address public l1Adapter;
-    /// @notice every root that arrived from L1, with its type and the amount of leaves the tree had at that root.
-    /// Same as `GigaBridge.rootHistory`, but only the roots that were sent here. NOT_A_ROOT = never arrived
+    /// @notice every root that arrived from L1, with its type, the amount of leaves the tree had at that root, and the
+    /// gigaCounter it was made at. Same as `GigaBridge.rootHistory`, but only the roots that were sent here.
+    /// NOT_A_ROOT = never arrived
     mapping(uint256 root => IGigaBridge.RootData) public override rootHistory;
 
     error OnlyInitializer(address inCorrectCaller);
@@ -57,43 +58,83 @@ abstract contract AdapterCoreL2 is IGigaAdapter {
      * The block number of this L2 goes along in the message, see `_blockNumber`
      * @dev payable because some rollups want a fee for the message, the rollup adapter takes it from msg.value
      */
-    function updateLeaf(uint256 _gigaLeaf, uint256 _gigaIndex, uint256 _leafFreshness) external payable {
+    function updateLeaf(
+        uint256 _gigaLeaf,
+        uint256 _gigaIndex,
+        uint256 _leafFreshness
+    ) external payable {
         if (l1Adapter == address(0)) revert NotInitialized();
-        _sendGigaLeafToL1(_gigaLeaf, _gigaIndex, _leafFreshness, _blockNumber(), msg.sender);
+        _sendGigaLeafToL1(
+            _gigaLeaf,
+            _gigaIndex,
+            _leafFreshness,
+            _blockNumber(),
+            msg.sender
+        );
     }
 
-    /// @notice gives a giga root that arrived here to `_receiver`, with its size. Anyone can call this, for any
-    /// receiver. Nobody gets a root by itself when it arrives, this half does not know who wants them
+    /// @notice gives a giga root that arrived here to `_receiver`, with its size and gigaCounter. Anyone can call
+    /// this, for any receiver. Nobody gets a root by itself when it arrives, this half does not know who wants them
     function pushGigaRoot(address _receiver, uint256 _gigaRoot) external {
         IGigaBridge.RootData memory _rootData = rootHistory[_gigaRoot];
-        if (_rootData.rootType != IGigaBridge.RootType.GIGA_ROOT) revert UnknownGigaRoot(_gigaRoot);
-        IGigaRootReceiver(_receiver).receiveGigaRoot(_gigaRoot, _rootData.treeSize);
+        if (_rootData.rootType != IGigaBridge.RootType.GIGA_ROOT)
+            revert UnknownGigaRoot(_gigaRoot);
+        IGigaRootReceiver(_receiver).receiveGigaRoot(
+            _gigaRoot,
+            _rootData.treeSize,
+            _rootData.gigaCounter
+        );
     }
 
-    /// @notice gives a sync root that arrived here to `_receiver`, with its size. Anyone can call this, for any
-    /// receiver
+    /// @notice gives a sync root that arrived here to `_receiver`, with its size and gigaCounter. Anyone can call
+    /// this, for any receiver
     function pushSyncRoot(address _receiver, uint256 _syncRoot) external {
         IGigaBridge.RootData memory _rootData = rootHistory[_syncRoot];
-        if (_rootData.rootType != IGigaBridge.RootType.SYNC_ROOT) revert UnknownSyncRoot(_syncRoot);
-        ISyncRootReceiver(_receiver).receiveSyncRoot(_syncRoot, _rootData.treeSize);
+        if (_rootData.rootType != IGigaBridge.RootType.SYNC_ROOT)
+            revert UnknownSyncRoot(_syncRoot);
+        ISyncRootReceiver(_receiver).receiveSyncRoot(
+            _syncRoot,
+            _rootData.treeSize,
+            _rootData.gigaCounter
+        );
     }
 
     /**
      * @dev stores a root from L1. The rollup adapter calls this when that message from L1 arrives, and it has to
      * check first that `l1Adapter` sent it.
-     * A giga root stays a giga root, same as in GigaBridge. ex: a root is sent as a sync root, becomes a giga root on
-     * L1 and is sent again. If the rollup delivers the second message first, the first one changes nothing
+     * The rollup can deliver messages in another order than they were sent in, so a message that says less than what
+     * is known here already changes nothing:
+     *   - a giga root stays a giga root, same as in GigaBridge. ex: a root is sent as a sync root, becomes a giga root
+     *     on L1 and is sent again. If the second message arrives first, the first one changes nothing
+     *   - the gigaCounter of a root never goes down. ex: the giga tree had a root at count 5 and again at count 9,
+     *     both were sent. If the one with 9 arrives first, the one with 5 changes nothing
      * @param _root: a root from `GigaBridge.rootHistory`
      * @param _rootType: GIGA_ROOT or SYNC_ROOT
      * @param _treeSize: amount of leaves the tree had when `_root` was its root
+     * @param _gigaCounter: the count the giga tree was at when `_root` was put in `GigaBridge.rootHistory`
      */
-    function _receiveRoot(uint256 _root, IGigaBridge.RootType _rootType, uint256 _treeSize) internal {
+    function _receiveRoot(
+        uint256 _root,
+        IGigaBridge.RootType _rootType,
+        uint256 _treeSize,
+        uint256 _gigaCounter
+    ) internal {
         if (l1Adapter == address(0)) revert NotInitialized();
-        if (
-            _rootType == IGigaBridge.RootType.GIGA_ROOT ||
-            rootHistory[_root].rootType == IGigaBridge.RootType.NOT_A_ROOT
-        ) {
-            rootHistory[_root] = IGigaBridge.RootData({rootType: _rootType, treeSize: _treeSize});
+        IGigaBridge.RootData memory _histRoot = rootHistory[_root];
+        // no _histRoot? mapping default everything to 0, so `_newer` also mean first time seen
+        bool _newer = _gigaCounter > _histRoot.gigaCounter;
+        // roots in history needs to most up to date _gigaCounter
+        // the same root can get created twice so with _newer we consistently set the newest _gigaCounter
+        if (_newer) {
+            // put in gigaRoot? Yes alway put it in, even if it mean overwritting
+            // Or write if root in history is not GIGA_ROOT. So if it is not there or if it is a syncRoot
+            if (_rootType == IGigaBridge.RootType.GIGA_ROOT || _histRoot.rootType != IGigaBridge.RootType.GIGA_ROOT) {
+                rootHistory[_root] = IGigaBridge.RootData({
+                    rootType: _rootType,
+                    treeSize: uint104(_treeSize),
+                    gigaCounter: uint104(_gigaCounter)
+                });
+            }
         }
     }
 
@@ -105,7 +146,11 @@ abstract contract AdapterCoreL2 is IGigaAdapter {
      * Reverts when `_target` is not deployed yet, the rollup has to deliver the message again later
      * @param _l1Sender: who called `sendMessage` on the L1 half
      */
-    function _receiveMessage(address _l1Sender, address _target, bytes memory _data) internal {
+    function _receiveMessage(
+        address _l1Sender,
+        address _target,
+        bytes memory _data
+    ) internal {
         if (l1Adapter == address(0)) revert NotInitialized();
         IMessageReceiver(_target).receiveMessage(_l1Sender, _data);
     }

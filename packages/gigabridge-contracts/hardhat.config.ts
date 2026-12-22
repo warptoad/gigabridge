@@ -3,10 +3,14 @@ import hardhatToolboxViemPlugin from "@nomicfoundation/hardhat-toolbox-viem";
 import { configVariable } from "hardhat/config";
 import hardhatIgnitionViem from "@nomicfoundation/hardhat-ignition-viem";
 
-import deployCreate2Task from "./tasks/deployCreate2.js";
-import genArtifactCreate2Task from "./tasks/genArtifactCreate2.js";
-import mineCreate2Task from "./tasks/mineCreate2.js";
-import verifyCreate2Task from "./tasks/verifyCreate2.js";
+// ".ts" and not ".js" on purpose: the Solidity extension of vscode loads this file with plain node, which runs
+// typescript by itself but does not find "./x.js" when the file is "./x.ts". With ".js" here the extension can not
+// load the project: no autocomplete, and go to definition lands on the wrong line.
+// `rewriteRelativeImportExtensions` in tsconfig.json turns them into ".js" again in dist
+import deployCreate2Task from "./tasks/deployCreate2.ts";
+import genArtifactCreate2Task from "./tasks/genArtifactCreate2.ts";
+import mineCreate2Task from "./tasks/mineCreate2.ts";
+import verifyCreate2Task from "./tasks/verifyCreate2.ts";
 
 const config: HardhatUserConfig = {
   tasks: [mineCreate2Task, genArtifactCreate2Task, deployCreate2Task, verifyCreate2Task],

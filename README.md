@@ -9,7 +9,7 @@ Gigabridge is a smart-contract that allows contracts from L2's to permissionlesl
 Each package has its own `pnpm install`, run commands from the package folder, not from here.
 
 ## deployed at
-sepolia:       [0x00AaF8B578E2A02D6EA0Ada754b5B5A78470919A](https://sepolia.etherscan.io/address/0x00AaF8B578E2A02D6EA0Ada754b5B5A78470919A)
+sepolia:       [0x0089Be8E5BCCF97dd04BE3bd3DF65e8E6040919A](https://sepolia.etherscan.io/address/0x0089Be8E5BCCF97dd04BE3bd3DF65e8E6040919A)
 
 the libraries GigaBridge links, same address on every chain:
 - FatIMTPoseidon2Read: `0x000000FF3329863F1Eb55773aDEF018637913709`
