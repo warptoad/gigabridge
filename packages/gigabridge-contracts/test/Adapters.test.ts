@@ -8,7 +8,7 @@ import { network } from "hardhat";
 import { Address, encodeFunctionData, getAddress, Hash, Log, parseEventLogs, zeroAddress } from "viem";
 import type { ContractReturnType } from "@nomicfoundation/hardhat-viem/types";
 
-import { FatImtContractName, FatImtReadContractName, GigaBridgeContractName, GigaBridgeContractTestType, SkinnyImtContractName, SkinnyImtReadContractName } from "../src/index.js";
+import { FatImtContractName, FatImtReadContractName, GigaBridgeContractName, GigaBridgeContractTestType, SkinnyImtContractName, SkinnyImtReadContractName, SkinnyImtStorageContractName } from "../src/index.js";
 import type { ConnectedWalletClient } from "../../gigabridge-js/src/types.js";
 
 /** IGigaBridge.RootType. `rootHistory` is a mapping, so a root that was never seen reads as NOT_A_ROOT. */
@@ -16,8 +16,8 @@ const RootType = { NOT_A_ROOT: 0, GIGA_ROOT: 1, SYNC_ROOT: 2 } as const
 
 /** a giga leaf on its way from the L2 half to the L1 half */
 type GigaLeafMessage = { gigaLeaf: bigint, gigaIndex: bigint, leafFreshness: bigint, l2BlockNumber: bigint, l2Sender: Address }
-/** a root on its way from the L1 half to the L2 half */
-type RootMessage = { root: bigint, rootType: number, treeSize: bigint, gigaCounter: bigint }
+/** a root on its way from the L1 half to the L2 half. The history root is left out in messages made by hand here, see HistoryRootBridge.test.ts for those */
+type RootMessage = { root: bigint, rootType: number, treeSize: bigint, historyTreeSize: bigint, messageHistoryRoot?: bigint, messageHistoryTreeSize?: bigint }
 
 describe("adapter of an L2", async function () {
     //@ts-ignore
@@ -32,6 +32,7 @@ describe("adapter of an L2", async function () {
     beforeEach(async () => {
         const fatImt = await viem.deployContract(FatImtContractName)
         const skinnyImt = await viem.deployContract(SkinnyImtContractName)
+        const skinnyImtStorage = await viem.deployContract(SkinnyImtStorageContractName)
         const fatImtRead = await viem.deployContract(FatImtReadContractName)
         const skinnyImtRead = await viem.deployContract(SkinnyImtReadContractName)
         gigaBridge = await viem.deployContract(GigaBridgeContractName, [], {
@@ -39,7 +40,8 @@ describe("adapter of an L2", async function () {
                 [FatImtReadContractName]: fatImtRead.address,
                 [SkinnyImtReadContractName]: skinnyImtRead.address,
                 [FatImtContractName]: fatImt.address,
-                [SkinnyImtContractName]: skinnyImt.address
+                [SkinnyImtContractName]: skinnyImt.address,
+                [SkinnyImtStorageContractName]: skinnyImtStorage.address
             }
         });
         // deployer is the initializer of both halves: each half needs the address of the other one
@@ -80,7 +82,7 @@ describe("adapter of an L2", async function () {
 
     /** the relayer plays the rollup: hands a message from the L1 half to the L2 half */
     async function relayRoot(message: RootMessage) {
-        return await receiptOf(await l2Half.write.mockRootFromL1([message.root, message.rootType, message.treeSize, message.gigaCounter], { account: relayer.account }))
+        return await receiptOf(await l2Half.write.mockRootFromL1([message.root, message.rootType, message.treeSize, message.historyTreeSize, message.messageHistoryRoot ?? 0n, message.messageHistoryTreeSize ?? 0n], { account: relayer.account }))
     }
 
     /** the value the giga tree has at `gigaIndex` */
@@ -92,8 +94,9 @@ describe("adapter of an L2", async function () {
     async function makeSyncRoot() {
         for (let i = 0n; i < 4n; i++) await relayLeaf(await sendLeaf(10n + i, await register(), 1n))
         const { logs } = await receiptOf(await gigaBridge.write.createNewSyncTree([[11n, 13n], [1n, 3n]]))
-        // the last NewRoot is the reset of the sync tree, that one has size 0
-        const syncRoot = parseEventLogs({ abi: gigaBridge.abi, logs, eventName: "NewRoot" }).filter((event) => event.args.size !== 0n).at(-1)!.args.root
+        // the history tree emits a NewRoot too. The last one of the sync tree is its reset, that one has size 0
+        const syncTreeId = await gigaBridge.read.syncTreeId()
+        const syncRoot = parseEventLogs({ abi: gigaBridge.abi, logs, eventName: "NewRoot" }).filter((event) => event.args.treeId === syncTreeId && event.args.size !== 0n).at(-1)!.args.root
         assert.deepEqual((await gigaBridge.read.rootHistory([syncRoot])).slice(0, 2), [RootType.SYNC_ROOT, 4n])
         return syncRoot
     }
@@ -120,7 +123,7 @@ describe("adapter of an L2", async function () {
             await viem.assertions.revertWithCustomError(freshL1.write.sendMessage([receiver.address, "0x1234"]), freshL1, "NotInitialized")
             await viem.assertions.revertWithCustomError(freshL1.write.mockGigaLeafFromL2([1n, 0n, 1n, 1n, updater.account.address], { account: relayer.account }), freshL1, "NotInitialized")
             await viem.assertions.revertWithCustomError(freshL2.write.updateLeaf([1n, 0n, 1n]), freshL2, "NotInitialized")
-            await viem.assertions.revertWithCustomError(freshL2.write.mockRootFromL1([1n, RootType.GIGA_ROOT, 1n, 2n], { account: relayer.account }), freshL2, "NotInitialized")
+            await viem.assertions.revertWithCustomError(freshL2.write.mockRootFromL1([1n, RootType.GIGA_ROOT, 1n, 2n, 3n, 4n], { account: relayer.account }), freshL2, "NotInitialized")
             await viem.assertions.revertWithCustomError(freshL2.write.mockMessageFromL1([stranger.account.address, receiver.address, "0x1234"], { account: relayer.account }), freshL2, "NotInitialized")
         })
     })
@@ -291,7 +294,8 @@ describe("adapter of an L2", async function () {
             const first = await sendLeaf(11n, gigaIndex, 1n)
             await relayLeaf(await sendLeaf(12n, gigaIndex, 2n))
             const { logs } = await relayLeaf(first)
-            const [staleRoot, currentRoot] = parseEventLogs({ abi: gigaBridge.abi, logs, eventName: "NewRoot" }).map((event) => event.args.root)
+            const gigaTreeId = await gigaBridge.read.gigaTreeId()
+            const [staleRoot, currentRoot] = parseEventLogs({ abi: gigaBridge.abi, logs, eventName: "NewRoot" }).filter((event) => event.args.treeId === gigaTreeId).map((event) => event.args.root)
 
             assert.equal((await rootMessageOf(await l1Half.write.sendRoot([staleRoot]))).rootType, RootType.SYNC_ROOT)
             assert.equal((await rootMessageOf(await l1Half.write.sendRoot([currentRoot]))).rootType, RootType.GIGA_ROOT)
@@ -315,17 +319,17 @@ describe("adapter of an L2", async function () {
 
         it("the L2 half never turns a giga root back into a sync root, a sync root can become a giga root", async function () {
             // ex: a root is sent as a sync root, becomes a giga root on L1 and is sent again
-            await relayRoot({ root: 5n, rootType: RootType.SYNC_ROOT, treeSize: 4n, gigaCounter: 6n })
-            await relayRoot({ root: 5n, rootType: RootType.GIGA_ROOT, treeSize: 4n, gigaCounter: 7n })
+            await relayRoot({ root: 5n, rootType: RootType.SYNC_ROOT, treeSize: 4n, historyTreeSize: 6n })
+            await relayRoot({ root: 5n, rootType: RootType.GIGA_ROOT, treeSize: 4n, historyTreeSize: 7n })
             assert.deepEqual(await l2Half.read.rootHistory([5n]), [RootType.GIGA_ROOT, 4n, 7n])
 
             // the rollup delivers the first message again, or delivered the second one first
-            await relayRoot({ root: 5n, rootType: RootType.SYNC_ROOT, treeSize: 4n, gigaCounter: 6n })
+            await relayRoot({ root: 5n, rootType: RootType.SYNC_ROOT, treeSize: 4n, historyTreeSize: 6n })
             assert.deepEqual(await l2Half.read.rootHistory([5n]), [RootType.GIGA_ROOT, 4n, 7n])
         })
 
         it("only the relayer hands in a root", async function () {
-            await viem.assertions.revertWithCustomError(l2Half.write.mockRootFromL1([5n, RootType.GIGA_ROOT, 4n, 7n], { account: stranger.account }), l2Half, "OnlyRelayer")
+            await viem.assertions.revertWithCustomError(l2Half.write.mockRootFromL1([5n, RootType.GIGA_ROOT, 4n, 7n, 8n, 9n], { account: stranger.account }), l2Half, "OnlyRelayer")
             assert.deepEqual(await l2Half.read.rootHistory([5n]), [RootType.NOT_A_ROOT, 0n, 0n])
         })
     })
@@ -348,8 +352,8 @@ describe("adapter of an L2", async function () {
         })
 
         it("a message can not hand a receiver a root: it always lands in receiveMessage", async function () {
-            // the calldata of receiveGigaRoot(123, 1, 2) as the message: it stays data, it is never called
-            const madeUpRoot = encodeFunctionData({ abi: receiver.abi, functionName: "receiveGigaRoot", args: [123n, 1n, 2n] })
+            // the calldata of receiveGigaRoot(123, 1, 2, 8, 9) as the message: it stays data, it is never called
+            const madeUpRoot = encodeFunctionData({ abi: receiver.abi, functionName: "receiveGigaRoot", args: [123n, 1n, 2n, 8n, 9n] })
             const { logs } = await receiptOf(await l1Half.write.sendMessage([receiver.address, madeUpRoot], { account: stranger.account }))
             const message = parseEventLogs({ abi: l1Half.abi, logs, eventName: "MessageToL2" })[0].args
             await l2Half.write.mockMessageFromL1([message.l1Sender, message.target, message.data], { account: relayer.account })

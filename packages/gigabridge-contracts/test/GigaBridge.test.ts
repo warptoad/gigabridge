@@ -11,7 +11,7 @@ import Poseidon2HuffArtifacts from "../huff_artifacts/NODE_MODULES/POSEIDON2-EVM
 import { Hash } from "viem";
 //TODO import this from index
 import { GigaBridge } from "../../gigabridge-js/src/GigaBridge.js"
-import { FatImtContractName, FatImtReadContractName, GigaBridgeContractName, GigaBridgeContractTestType, SkinnyImtContractName, SkinnyImtReadContractName } from "../src/index.js";
+import { FatImtContractName, FatImtReadContractName, GigaBridgeContractName, GigaBridgeContractTestType, SkinnyImtContractName, SkinnyImtReadContractName, SkinnyImtStorageContractName } from "../src/index.js";
 import { ConnectedWalletClient } from "packages/gigabridge-js/src/types.js";
 
 /** IGigaBridge.RootType. `rootHistory` is a mapping, so a root that was never seen reads as NOT_A_ROOT. */
@@ -31,6 +31,7 @@ describe("gigaBridge", async function () {
         // no poseidon2 hasher contract to deploy anymore: fat-imt/skinny-imt hash with inlined yul (LibPoseidon2Yul)
         const fatImt = await viem.deployContract(FatImtContractName)
         const skinnyImt = await viem.deployContract(SkinnyImtContractName)
+        const skinnyImtStorage = await viem.deployContract(SkinnyImtStorageContractName)
         const fatImtRead = await viem.deployContract(FatImtReadContractName)
         const skinnyImtRead = await viem.deployContract(SkinnyImtReadContractName)
         gigaBridgeContract = await viem.deployContract(GigaBridgeContractName, [], {
@@ -38,7 +39,8 @@ describe("gigaBridge", async function () {
                 [FatImtReadContractName]: fatImtRead.address,
                 [SkinnyImtReadContractName]: skinnyImtRead.address,
                 [FatImtContractName]: fatImt.address,
-                [SkinnyImtContractName]: skinnyImt.address
+                [SkinnyImtContractName]: skinnyImt.address,
+                [SkinnyImtStorageContractName]: skinnyImtStorage.address
             }
         });
         [alice, bob] = await viem.getWalletClients() as ConnectedWalletClient[]

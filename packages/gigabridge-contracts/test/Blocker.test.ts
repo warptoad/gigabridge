@@ -9,7 +9,7 @@ import { network } from "hardhat";
 import { Address, getAddress, Hash, Log, parseEventLogs, zeroAddress } from "viem";
 import type { ContractReturnType } from "@nomicfoundation/hardhat-viem/types";
 
-import { FatImtContractName, FatImtReadContractName, GigaBridgeContractName, GigaBridgeContractTestType, SkinnyImtContractName, SkinnyImtReadContractName } from "../src/index.js";
+import { FatImtContractName, FatImtReadContractName, GigaBridgeContractName, GigaBridgeContractTestType, SkinnyImtContractName, SkinnyImtReadContractName, SkinnyImtStorageContractName } from "../src/index.js";
 import type { ConnectedWalletClient } from "../../gigabridge-js/src/types.js";
 
 /** a giga leaf on its way from the L2 half to the L1 half */
@@ -29,6 +29,7 @@ describe("the blocker of a leaf", async function () {
     beforeEach(async () => {
         const fatImt = await viem.deployContract(FatImtContractName)
         const skinnyImt = await viem.deployContract(SkinnyImtContractName)
+        const skinnyImtStorage = await viem.deployContract(SkinnyImtStorageContractName)
         const fatImtRead = await viem.deployContract(FatImtReadContractName)
         const skinnyImtRead = await viem.deployContract(SkinnyImtReadContractName)
         gigaBridge = await viem.deployContract(GigaBridgeContractName, [], {
@@ -36,7 +37,8 @@ describe("the blocker of a leaf", async function () {
                 [FatImtReadContractName]: fatImtRead.address,
                 [SkinnyImtReadContractName]: skinnyImtRead.address,
                 [FatImtContractName]: fatImt.address,
-                [SkinnyImtContractName]: skinnyImt.address
+                [SkinnyImtContractName]: skinnyImt.address,
+                [SkinnyImtStorageContractName]: skinnyImtStorage.address
             }
         });
         l1Half = await viem.deployContract("MockAdapterL1", [gigaBridge.address, deployer.account.address, relayer.account.address])

@@ -7,7 +7,7 @@ import { network } from "hardhat";
 import { Address, getAddress, Hash, Log, parseEventLogs, zeroAddress } from "viem";
 import type { ContractReturnType } from "@nomicfoundation/hardhat-viem/types";
 
-import { FatImtContractName, FatImtReadContractName, GigaBridgeContractName, GigaBridgeContractTestType, SkinnyImtContractName, SkinnyImtReadContractName } from "../src/index.js";
+import { FatImtContractName, FatImtReadContractName, GigaBridgeContractName, GigaBridgeContractTestType, SkinnyImtContractName, SkinnyImtReadContractName, SkinnyImtStorageContractName } from "../src/index.js";
 import type { ConnectedWalletClient } from "../../gigabridge-js/src/types.js";
 
 /** IGigaBridge.RootType. `rootHistory` is a mapping, so a root that was never seen reads as NOT_A_ROOT. */
@@ -25,6 +25,7 @@ describe("L1Adapter", async function () {
     beforeEach(async () => {
         const fatImt = await viem.deployContract(FatImtContractName)
         const skinnyImt = await viem.deployContract(SkinnyImtContractName)
+        const skinnyImtStorage = await viem.deployContract(SkinnyImtStorageContractName)
         const fatImtRead = await viem.deployContract(FatImtReadContractName)
         const skinnyImtRead = await viem.deployContract(SkinnyImtReadContractName)
         gigaBridge = await viem.deployContract(GigaBridgeContractName, [], {
@@ -32,7 +33,8 @@ describe("L1Adapter", async function () {
                 [FatImtReadContractName]: fatImtRead.address,
                 [SkinnyImtReadContractName]: skinnyImtRead.address,
                 [FatImtContractName]: fatImt.address,
-                [SkinnyImtContractName]: skinnyImt.address
+                [SkinnyImtContractName]: skinnyImt.address,
+                [SkinnyImtStorageContractName]: skinnyImtStorage.address
             }
         });
         l1Adapter = await viem.deployContract("L1Adapter", [gigaBridge.address])
@@ -50,10 +52,12 @@ describe("L1Adapter", async function () {
         return parseEventLogs({ abi: l1Adapter.abi, logs: adapterLogs, eventName: "LeafRegistered" })[0].args.gigaIndex
     }
 
-    /** `updateLeaf` as the updater, hands back every root GigaBridge announced in that tx */
+    /** `updateLeaf` as the updater, hands back every root the giga tree had in that tx */
     async function update(gigaLeaf: bigint, gigaIndex: bigint, leafFreshness: bigint) {
         const { logs } = await receiptOf(await l1Adapter.write.updateLeaf([gigaLeaf, gigaIndex, leafFreshness], { account: updater.account }))
-        return parseEventLogs({ abi: gigaBridge.abi, logs, eventName: "NewRoot" }).map((event) => event.args.root)
+        // the history tree emits a NewRoot too
+        const gigaTreeId = await gigaBridge.read.gigaTreeId()
+        return parseEventLogs({ abi: gigaBridge.abi, logs, eventName: "NewRoot" }).filter((event) => event.args.treeId === gigaTreeId).map((event) => event.args.root)
     }
 
     /** the value the giga tree has at `gigaIndex` */
@@ -145,8 +149,9 @@ describe("L1Adapter", async function () {
         it("pushSyncRoot hands out a root from createNewSyncTree", async function () {
             for (let i = 0n; i < 4n; i++) await update(10n + i, await register(), 1n)
             const { logs } = await receiptOf(await gigaBridge.write.createNewSyncTree([[11n, 13n], [1n, 3n]]))
-            // the last NewRoot is the reset of the sync tree, that one has size 0
-            const syncRoot = parseEventLogs({ abi: gigaBridge.abi, logs, eventName: "NewRoot" }).filter((event) => event.args.size !== 0n).at(-1)!.args.root
+            // the history tree emits a NewRoot too. The last one of the sync tree is its reset, that one has size 0
+            const syncTreeId = await gigaBridge.read.syncTreeId()
+            const syncRoot = parseEventLogs({ abi: gigaBridge.abi, logs, eventName: "NewRoot" }).filter((event) => event.args.treeId === syncTreeId && event.args.size !== 0n).at(-1)!.args.root
 
             await l1Adapter.write.pushSyncRoot([receiver.address, syncRoot])
             assert.deepEqual([await receiver.read.syncRoot(), await receiver.read.syncRootTreeSize()], [syncRoot, 4n])

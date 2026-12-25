@@ -9,7 +9,7 @@ import { network } from "hardhat";
 import { Address, decodeAbiParameters, encodeAbiParameters, getAddress, Hash, Hex, keccak256, parseEventLogs, zeroAddress } from "viem";
 import type { ContractReturnType } from "@nomicfoundation/hardhat-viem/types";
 
-import { FatImtContractName, FatImtReadContractName, GigaBridgeContractName, GigaBridgeContractTestType, SkinnyImtContractName, SkinnyImtReadContractName } from "../src/index.js";
+import { FatImtContractName, FatImtReadContractName, GigaBridgeContractName, GigaBridgeContractTestType, SkinnyImtContractName, SkinnyImtReadContractName, SkinnyImtStorageContractName } from "../src/index.js";
 import type { ConnectedWalletClient } from "../../gigabridge-js/src/types.js";
 
 const L1_ADAPTER_ID = 0n
@@ -31,6 +31,7 @@ describe("GigaRegistrar", async function () {
     beforeEach(async () => {
         const fatImt = await viem.deployContract(FatImtContractName)
         const skinnyImt = await viem.deployContract(SkinnyImtContractName)
+        const skinnyImtStorage = await viem.deployContract(SkinnyImtStorageContractName)
         const fatImtRead = await viem.deployContract(FatImtReadContractName)
         const skinnyImtRead = await viem.deployContract(SkinnyImtReadContractName)
         gigaBridge = await viem.deployContract(GigaBridgeContractName, [], {
@@ -38,7 +39,8 @@ describe("GigaRegistrar", async function () {
                 [FatImtReadContractName]: fatImtRead.address,
                 [SkinnyImtReadContractName]: skinnyImtRead.address,
                 [FatImtContractName]: fatImt.address,
-                [SkinnyImtContractName]: skinnyImt.address
+                [SkinnyImtContractName]: skinnyImt.address,
+                [SkinnyImtStorageContractName]: skinnyImtStorage.address
             }
         });
         l1Adapter = await viem.deployContract("L1Adapter", [gigaBridge.address])

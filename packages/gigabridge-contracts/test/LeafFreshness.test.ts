@@ -7,7 +7,7 @@ import { network } from "hardhat";
 import { parseEventLogs } from "viem";
 
 import { GigaBridge } from "../../gigabridge-js/src/GigaBridge.js"
-import { FatImtContractName, FatImtReadContractName, GigaBridgeContractName, GigaBridgeContractTestType, SkinnyImtContractName, SkinnyImtReadContractName } from "../src/index.js";
+import { FatImtContractName, FatImtReadContractName, GigaBridgeContractName, GigaBridgeContractTestType, SkinnyImtContractName, SkinnyImtReadContractName, SkinnyImtStorageContractName } from "../src/index.js";
 import type { ConnectedWalletClient } from "../../gigabridge-js/src/types.js";
 
 /** IGigaBridge.RootType. `rootHistory` is a mapping, so a root that was never seen reads as NOT_A_ROOT. */
@@ -27,6 +27,7 @@ describe("leafFreshness", async function () {
     async function deploy(amountLeaves: number) {
         const fatImt = await viem.deployContract(FatImtContractName)
         const skinnyImt = await viem.deployContract(SkinnyImtContractName)
+        const skinnyImtStorage = await viem.deployContract(SkinnyImtStorageContractName)
         const fatImtRead = await viem.deployContract(FatImtReadContractName)
         const skinnyImtRead = await viem.deployContract(SkinnyImtReadContractName)
         const deployed = await viem.deployContract(GigaBridgeContractName, [], {
@@ -34,7 +35,8 @@ describe("leafFreshness", async function () {
                 [FatImtReadContractName]: fatImtRead.address,
                 [SkinnyImtReadContractName]: skinnyImtRead.address,
                 [FatImtContractName]: fatImt.address,
-                [SkinnyImtContractName]: skinnyImt.address
+                [SkinnyImtContractName]: skinnyImt.address,
+                [SkinnyImtStorageContractName]: skinnyImtStorage.address
             }
         });
         const owner = alice.account.address
@@ -58,8 +60,10 @@ describe("leafFreshness", async function () {
         const { result: returnedRoot } = await gigaBridgeContract.simulate.updateLeaf([gigaLeaf, gigaIndex, leafFreshness], { account: alice.account.address })
         const txHash = await gigaBridgeContract.write.updateLeaf([gigaLeaf, gigaIndex, leafFreshness])
         const txReceipt = await publicClient.waitForTransactionReceipt({ hash: txHash })
-        const events = parseEventLogs({ abi: gigaBridgeContract.abi, logs: txReceipt.logs })
-        const newRoots = parseEventLogs({ abi: gigaBridgeContract.abi, logs: txReceipt.logs, eventName: "NewRoot" }).map((event) => event.args.root)
+        // only the events of the giga tree. The ones of the history tree are in HistoryTree.test.ts
+        const gigaTreeId = await gigaBridgeContract.read.gigaTreeId()
+        const events = parseEventLogs({ abi: gigaBridgeContract.abi, logs: txReceipt.logs }).filter((event) => "treeId" in event.args && event.args.treeId === gigaTreeId)
+        const newRoots = parseEventLogs({ abi: gigaBridgeContract.abi, logs: txReceipt.logs, eventName: "NewRoot" }).filter((event) => event.args.treeId === gigaTreeId).map((event) => event.args.root)
         // a stale update does the whole update twice: the stale leaf in, then the current leaf back
         return { txHash, returnedRoot, isStale: newRoots.length === 2, newRoots, eventNames: events.map((event) => event.eventName) }
     }
