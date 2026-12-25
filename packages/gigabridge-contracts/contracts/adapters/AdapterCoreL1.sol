@@ -57,8 +57,7 @@ abstract contract AdapterCoreL1 is AdapterLeaves {
     }
 
     /**
-     * @notice sends the root the giga tree has right now to the L2 half, with its type, size and gigaCounter. Anyone
-     * can call this.
+     * @notice sends the root the giga tree has right now to the L2 half, see `sendRoot`. Anyone can call this.
      * payable because most rollups want a fee for an L1 -> L2 message, the rollup adapter takes it from msg.value
      */
     function sendGigaRoot() external payable {
@@ -66,16 +65,25 @@ abstract contract AdapterCoreL1 is AdapterLeaves {
     }
 
     /**
-     * @notice sends any root from `GigaBridge.rootHistory` to the L2 half, with its type, size and gigaCounter: an old
-     * giga root, or a sync root. Anyone can call this.
+     * @notice sends any root from `GigaBridge.rootHistory` to the L2 half, with its type, size and historyTreeSize: an
+     * old giga root, or a sync root. Anyone can call this.
      * The type goes along, so the L2 half knows if `pushGigaRoot` or `pushSyncRoot` hands it out.
-     * The gigaCounter goes along, so a contract on the L2 can tell which giga root is the most recent one
+     * The historyTreeSize goes along, so a contract on the L2 can tell which giga root is the most recent one.
+     * The history root GigaBridge has right now always goes along too, with its own size. Also when `_root` is an old
+     * one. ex: `_root` went in the history tree at size 5, the history root that goes along has size 12
      */
     function sendRoot(uint256 _root) public payable {
         if (l2Adapter == address(0)) revert NotInitialized();
-        (IGigaBridge.RootType _rootType, uint256 _treeSize, uint256 _gigaCounter) = gigaBridge.rootHistory(_root);
+        (IGigaBridge.RootType _rootType, uint256 _treeSize, uint256 _historyTreeSize) = gigaBridge.rootHistory(_root);
         if (_rootType == IGigaBridge.RootType.NOT_A_ROOT) revert UnknownRoot(_root);
-        _sendRootToL2(_root, _rootType, _treeSize, _gigaCounter);
+        _sendRootToL2(
+            _root,
+            _rootType,
+            _treeSize,
+            _historyTreeSize,
+            gigaBridge.historyRoot(),
+            gigaBridge.historyTreeSize()
+        );
     }
 
     /// @notice the L2 half calls `IMessageReceiver(_target).receiveMessage(msg.sender, _data)` on the L2.
@@ -109,12 +117,15 @@ abstract contract AdapterCoreL1 is AdapterLeaves {
         _updateLeaf(_gigaLeaf, _gigaIndex, _leafFreshness, _l2BlockNumber, _l2Sender);
     }
 
-    /// @dev sends these 4 values to `l2Adapter`, so its `_receiveRoot` gets called with them
+    /// @dev sends these 6 values to `l2Adapter`, so its `_receiveRoot` gets called with them.
+    /// The first 4 are about `_root`, the last 2 are the history root of right now and its size
     function _sendRootToL2(
         uint256 _root,
         IGigaBridge.RootType _rootType,
         uint256 _treeSize,
-        uint256 _gigaCounter
+        uint256 _historyTreeSize,
+        uint256 _messageHistoryRoot,
+        uint256 _messageHistoryTreeSize
     ) internal virtual;
 
     /// @dev sends these 3 values to `l2Adapter`, so its `_receiveMessage` gets called with them

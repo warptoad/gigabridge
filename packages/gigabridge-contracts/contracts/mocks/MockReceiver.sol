@@ -12,30 +12,49 @@ contract MockReceiver is IGigaRootReceiver, ISyncRootReceiver, IMessageReceiver 
     address public gigaRootAdapter;
     uint256 public gigaRoot;
     uint256 public gigaRootTreeSize;
-
-    uint256 public gigaRootGigaCounter;
+    uint256 public gigaRootHistoryTreeSize;
 
     address public syncRootAdapter;
     uint256 public syncRoot;
     uint256 public syncRootTreeSize;
-    uint256 public syncRootGigaCounter;
+    uint256 public syncRootHistoryTreeSize;
+
+    // comes with every giga root and every sync root
+    uint256 public latestHistoryRoot;
+    uint256 public latestHistoryTreeSize;
 
     address public messageAdapter;
     address public l1Sender;
     bytes public data;
 
-    function receiveGigaRoot(uint256 _gigaRoot, uint256 _treeSize, uint256 _gigaCounter) external {
+    function receiveGigaRoot(
+        uint256 _gigaRoot,
+        uint256 _treeSize,
+        uint256 _historyTreeSize,
+        uint256 _latestHistoryRoot,
+        uint256 _latestHistoryTreeSize
+    ) external {
         gigaRootAdapter = msg.sender;
         gigaRoot = _gigaRoot;
         gigaRootTreeSize = _treeSize;
-        gigaRootGigaCounter = _gigaCounter;
+        gigaRootHistoryTreeSize = _historyTreeSize;
+        latestHistoryRoot = _latestHistoryRoot;
+        latestHistoryTreeSize = _latestHistoryTreeSize;
     }
 
-    function receiveSyncRoot(uint256 _syncRoot, uint256 _treeSize, uint256 _gigaCounter) external {
+    function receiveSyncRoot(
+        uint256 _syncRoot,
+        uint256 _treeSize,
+        uint256 _historyTreeSize,
+        uint256 _latestHistoryRoot,
+        uint256 _latestHistoryTreeSize
+    ) external {
         syncRootAdapter = msg.sender;
         syncRoot = _syncRoot;
         syncRootTreeSize = _treeSize;
-        syncRootGigaCounter = _gigaCounter;
+        syncRootHistoryTreeSize = _historyTreeSize;
+        latestHistoryRoot = _latestHistoryRoot;
+        latestHistoryTreeSize = _latestHistoryTreeSize;
     }
 
     function receiveMessage(address _l1Sender, bytes calldata _data) external {

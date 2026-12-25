@@ -14,6 +14,8 @@ import {IGigaBridge} from "../gigabridge/interfaces/IGigaBridge.sol";
  *   - `updateLeaf` sends a giga leaf to the L1 half
  *   - the roots that arrive from the L1 half are kept here in `rootHistory`, `pushGigaRoot` and `pushSyncRoot`
  *     hand them out
+ *   - every root that arrives brings a history root along. Only the newest one is kept, in `historyRoot`, and both
+ *     push functions hand it out too
  *   - a message someone sent on L1 is handed to its target, see `_receiveMessage`
  * It knows nothing about the contracts that use it, ex it has never heard of Warptoad.
  * Everything is in here except how the rollup passes messages, since that is different per rollup.
@@ -28,9 +30,25 @@ abstract contract AdapterCoreL2 is IGigaAdapter {
     /// @notice the other half on L1, the only sender a message is accepted from. Zero until `initialize`
     address public l1Adapter;
     /// @notice every root that arrived from L1, with its type, the amount of leaves the tree had at that root, and the
-    /// gigaCounter it was made at. Same as `GigaBridge.rootHistory`, but only the roots that were sent here.
+    /// historyTreeSize it was made at. Same as `GigaBridge.rootHistory`, but only the roots that were sent here.
     /// NOT_A_ROOT = never arrived
     mapping(uint256 root => IGigaBridge.RootData) public override rootHistory;
+    /// @notice the newest history root that arrived from L1, `GigaBridge.historyRoot` can be newer. 0 = none arrived yet
+    uint256 public override historyRoot;
+    /// @notice amount of leaves the history tree had at `historyRoot`
+    uint256 public override historyTreeSize;
+
+    /// @notice a root arrived from L1 and went in `rootHistory`: from now on `pushGigaRoot` or `pushSyncRoot` can hand
+    /// it out. Not emitted when the message says nothing new about the root, see `_receiveRoot`.
+    /// Same fields as `GigaBridge.RootAddedToHistory`
+    event RootReceived(
+        uint256 indexed root,
+        IGigaBridge.RootType indexed rootType,
+        uint256 treeSize,
+        uint256 indexed historyTreeSize
+    );
+    /// @notice a history root arrived from L1 that is newer than the one that was here
+    event HistoryRootReceived(uint256 indexed historyRoot, uint256 indexed historyTreeSize);
 
     error OnlyInitializer(address inCorrectCaller);
     error AlreadyInitialized();
@@ -73,8 +91,9 @@ abstract contract AdapterCoreL2 is IGigaAdapter {
         );
     }
 
-    /// @notice gives a giga root that arrived here to `_receiver`, with its size and gigaCounter. Anyone can call
-    /// this, for any receiver. Nobody gets a root by itself when it arrives, this half does not know who wants them
+    /// @notice gives a giga root that arrived here to `_receiver`, with its size and historyTreeSize, and the newest
+    /// history root that arrived here. Anyone can call this, for any receiver. Nobody gets a root by itself when it
+    /// arrives, this half does not know who wants them
     function pushGigaRoot(address _receiver, uint256 _gigaRoot) external {
         IGigaBridge.RootData memory _rootData = rootHistory[_gigaRoot];
         if (_rootData.rootType != IGigaBridge.RootType.GIGA_ROOT)
@@ -82,12 +101,14 @@ abstract contract AdapterCoreL2 is IGigaAdapter {
         IGigaRootReceiver(_receiver).receiveGigaRoot(
             _gigaRoot,
             _rootData.treeSize,
-            _rootData.gigaCounter
+            _rootData.historyTreeSize,
+            historyRoot,
+            historyTreeSize
         );
     }
 
-    /// @notice gives a sync root that arrived here to `_receiver`, with its size and gigaCounter. Anyone can call
-    /// this, for any receiver
+    /// @notice gives a sync root that arrived here to `_receiver`, with its size and historyTreeSize, and the newest
+    /// history root that arrived here. Anyone can call this, for any receiver
     function pushSyncRoot(address _receiver, uint256 _syncRoot) external {
         IGigaBridge.RootData memory _rootData = rootHistory[_syncRoot];
         if (_rootData.rootType != IGigaBridge.RootType.SYNC_ROOT)
@@ -95,36 +116,52 @@ abstract contract AdapterCoreL2 is IGigaAdapter {
         ISyncRootReceiver(_receiver).receiveSyncRoot(
             _syncRoot,
             _rootData.treeSize,
-            _rootData.gigaCounter
+            _rootData.historyTreeSize,
+            historyRoot,
+            historyTreeSize
         );
     }
 
     /**
-     * @dev stores a root from L1. The rollup adapter calls this when that message from L1 arrives, and it has to
-     * check first that `l1Adapter` sent it.
+     * @dev stores a root from L1, and the history root that came with it. The rollup adapter calls this when that
+     * message from L1 arrives, and it has to check first that `l1Adapter` sent it.
      * The rollup can deliver messages in another order than they were sent in, so a message that says less than what
      * is known here already changes nothing:
      *   - a giga root stays a giga root, same as in GigaBridge. ex: a root is sent as a sync root, becomes a giga root
      *     on L1 and is sent again. If the second message arrives first, the first one changes nothing
-     *   - the gigaCounter of a root never goes down. ex: the giga tree had a root at count 5 and again at count 9,
+     *   - the historyTreeSize of a root never goes down. ex: the giga tree had a root at size 5 and again at size 9,
      *     both were sent. If the one with 9 arrives first, the one with 5 changes nothing
+     *   - `historyRoot` is only replaced by a newer one. This is checked apart from `_root`, so a message with an old
+     *     root can still bring a newer history root, and the other way around
      * @param _root: a root from `GigaBridge.rootHistory`
      * @param _rootType: GIGA_ROOT or SYNC_ROOT
      * @param _treeSize: amount of leaves the tree had when `_root` was its root
-     * @param _gigaCounter: the count the giga tree was at when `_root` was put in `GigaBridge.rootHistory`
+     * @param _historyTreeSize: the size of the history tree right after `_root` went in, see `GigaBridge.rootHistory`
+     * @param _messageHistoryRoot: the history root GigaBridge had when this message was sent
+     * @param _messageHistoryTreeSize: the size of the history tree when this message was sent
      */
     function _receiveRoot(
         uint256 _root,
         IGigaBridge.RootType _rootType,
         uint256 _treeSize,
-        uint256 _gigaCounter
+        uint256 _historyTreeSize,
+        uint256 _messageHistoryRoot,
+        uint256 _messageHistoryTreeSize
     ) internal {
         if (l1Adapter == address(0)) revert NotInitialized();
+
+        // the history tree is insert only: higher size = newer, same size = same root
+        if (_messageHistoryTreeSize > historyTreeSize) {
+            historyRoot = _messageHistoryRoot;
+            historyTreeSize = _messageHistoryTreeSize;
+            emit HistoryRootReceived(_messageHistoryRoot, _messageHistoryTreeSize);
+        }
+
         IGigaBridge.RootData memory _histRoot = rootHistory[_root];
         // no _histRoot? mapping default everything to 0, so `_newer` also mean first time seen
-        bool _newer = _gigaCounter > _histRoot.gigaCounter;
-        // roots in history needs to most up to date _gigaCounter
-        // the same root can get created twice so with _newer we consistently set the newest _gigaCounter
+        bool _newer = _historyTreeSize > _histRoot.historyTreeSize;
+        // roots in history needs to most up to date _historyTreeSize
+        // the same root can get created twice so with _newer we consistently set the newest _historyTreeSize
         if (_newer) {
             // put in gigaRoot? Yes alway put it in, even if it mean overwritting
             // Or write if root in history is not GIGA_ROOT. So if it is not there or if it is a syncRoot
@@ -132,8 +169,9 @@ abstract contract AdapterCoreL2 is IGigaAdapter {
                 rootHistory[_root] = IGigaBridge.RootData({
                     rootType: _rootType,
                     treeSize: uint104(_treeSize),
-                    gigaCounter: uint104(_gigaCounter)
+                    historyTreeSize: uint104(_historyTreeSize)
                 });
+                emit RootReceived(_root, _rootType, _treeSize, _historyTreeSize);
             }
         }
     }

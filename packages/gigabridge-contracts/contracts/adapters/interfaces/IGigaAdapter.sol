@@ -5,7 +5,7 @@ import {IGigaBridge} from "../../gigabridge/interfaces/IGigaBridge.sol";
 
 /// @dev the adapter on the same chain as a contract that has a leaf in the giga tree, ex the `gigaAdapter` of Warptoad.
 /// It is how that contract talks to GigaBridge on L1: its giga leaf goes up, roots come down.
-/// `updateLeaf` and `rootHistory` have the same names and args as on GigaBridge.
+/// `updateLeaf`, `rootHistory`, `historyRoot` and `historyTreeSize` have the same names and args as on GigaBridge.
 /// On an L2 this is the L2 half of the adapter (AdapterCoreL2), on L1 it is L1Adapter
 interface IGigaAdapter {
     error UnknownGigaRoot(uint256 gigaRoot);
@@ -28,14 +28,20 @@ interface IGigaAdapter {
      * were sent there, on L1 it is every root GigaBridge has
      * @return rootType GIGA_ROOT or SYNC_ROOT. NOT_A_ROOT = this adapter does not know `_root`
      * @return treeSize amount of leaves the tree had at `_root`
-     * @return gigaCounter the count the giga tree was at when `_root` was made, see `GigaBridge.gigaCounter`. It goes
-     * up by one on every update of the giga tree, so of 2 giga roots the one with the higher count is more recent.
-     * A sync root has the count the giga tree was at when the sync tree was made
+     * @return historyTreeSize amount of leaves the history tree had right after `_root` went in. Every giga root and
+     * sync root adds one, so of 2 roots the one with the higher number was made later
      */
     function rootHistory(uint256 _root)
         external
         view
-        returns (IGigaBridge.RootType rootType, uint104 treeSize, uint104 gigaCounter);
+        returns (IGigaBridge.RootType rootType, uint104 treeSize, uint104 historyTreeSize);
+
+    /// @notice the newest history root this adapter knows, both push functions hand it out. Every root in
+    /// `GigaBridge.rootHistory` up to then is a leaf in there. On L1 it is always the one of right now
+    function historyRoot() external view returns (uint256);
+
+    /// @notice amount of leaves the history tree had at `historyRoot`. Higher = newer
+    function historyTreeSize() external view returns (uint256);
 
     /// @notice gives a giga root this adapter knows to `_receiver`, see IGigaRootReceiver.
     /// Only a GIGA_ROOT in `rootHistory` gets through. Anyone can call this, for any receiver

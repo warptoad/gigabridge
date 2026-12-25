@@ -40,25 +40,47 @@ contract L1Adapter is AdapterLeaves, IGigaAdapter {
     function rootHistory(uint256 _root)
         public
         view
-        returns (IGigaBridge.RootType rootType, uint104 treeSize, uint104 gigaCounter)
+        returns (IGigaBridge.RootType rootType, uint104 treeSize, uint104 _historyTreeSize)
     {
         return gigaBridge.rootHistory(_root);
     }
 
-    /// @notice gives `_receiver` a root the giga tree has or had, with its size and gigaCounter. Anyone can call this,
-    /// for any receiver
-    function pushGigaRoot(address _receiver, uint256 _gigaRoot) external {
-        (IGigaBridge.RootType _rootType, uint256 _treeSize, uint256 _gigaCounter) = rootHistory(_gigaRoot);
-        if (_rootType != IGigaBridge.RootType.GIGA_ROOT) revert UnknownGigaRoot(_gigaRoot);
-        IGigaRootReceiver(_receiver).receiveGigaRoot(_gigaRoot, _treeSize, _gigaCounter);
+    /// @notice straight from GigaBridge, so this is always the newest one
+    function historyRoot() public view returns (uint256) {
+        return gigaBridge.historyRoot();
     }
 
-    /// @notice gives `_receiver` a sync root from GigaBridge, with its size and gigaCounter. Anyone can call this, for
-    /// any receiver
+    /// @notice straight from GigaBridge
+    function historyTreeSize() public view returns (uint256) {
+        return gigaBridge.historyTreeSize();
+    }
+
+    /// @notice gives `_receiver` a root the giga tree has or had, with its size and historyTreeSize, and the history
+    /// root of right now. Anyone can call this, for any receiver
+    function pushGigaRoot(address _receiver, uint256 _gigaRoot) external {
+        (IGigaBridge.RootType _rootType, uint256 _treeSize, uint256 _historyTreeSize) = rootHistory(_gigaRoot);
+        if (_rootType != IGigaBridge.RootType.GIGA_ROOT) revert UnknownGigaRoot(_gigaRoot);
+        IGigaRootReceiver(_receiver).receiveGigaRoot(
+            _gigaRoot,
+            _treeSize,
+            _historyTreeSize,
+            historyRoot(),
+            historyTreeSize()
+        );
+    }
+
+    /// @notice gives `_receiver` a sync root from GigaBridge, with its size and historyTreeSize, and the history root
+    /// of right now. Anyone can call this, for any receiver
     function pushSyncRoot(address _receiver, uint256 _syncRoot) external {
-        (IGigaBridge.RootType _rootType, uint256 _treeSize, uint256 _gigaCounter) = rootHistory(_syncRoot);
+        (IGigaBridge.RootType _rootType, uint256 _treeSize, uint256 _historyTreeSize) = rootHistory(_syncRoot);
         if (_rootType != IGigaBridge.RootType.SYNC_ROOT) revert UnknownSyncRoot(_syncRoot);
-        ISyncRootReceiver(_receiver).receiveSyncRoot(_syncRoot, _treeSize, _gigaCounter);
+        ISyncRootReceiver(_receiver).receiveSyncRoot(
+            _syncRoot,
+            _treeSize,
+            _historyTreeSize,
+            historyRoot(),
+            historyTreeSize()
+        );
     }
 
     /// @notice on L1 a message is one call: `_target` gets it right away, in the same tx. Anyone can call this.

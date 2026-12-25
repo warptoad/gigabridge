@@ -11,8 +11,15 @@ contract MockAdapterL1 is AdapterCoreL1 {
     /// @notice the only address that can hand in a message. A real rollup adapter checks that `l2Adapter` sent it
     address public immutable relayer;
 
-    /// @notice a message to the L2 half, the relayer hands these 4 values to `MockAdapterL2.mockRootFromL1`
-    event RootToL2(uint256 root, IGigaBridge.RootType rootType, uint256 treeSize, uint256 gigaCounter);
+    /// @notice a message to the L2 half, the relayer hands these 6 values to `MockAdapterL2.mockRootFromL1`
+    event RootToL2(
+        uint256 root,
+        IGigaBridge.RootType rootType,
+        uint256 treeSize,
+        uint256 historyTreeSize,
+        uint256 messageHistoryRoot,
+        uint256 messageHistoryTreeSize
+    );
     /// @notice a message to the L2 half, the relayer hands these 3 values to `MockAdapterL2.mockMessageFromL1`
     event MessageToL2(address l1Sender, address target, bytes data);
 
@@ -26,9 +33,11 @@ contract MockAdapterL1 is AdapterCoreL1 {
         uint256 _root,
         IGigaBridge.RootType _rootType,
         uint256 _treeSize,
-        uint256 _gigaCounter
+        uint256 _historyTreeSize,
+        uint256 _messageHistoryRoot,
+        uint256 _messageHistoryTreeSize
     ) internal override {
-        emit RootToL2(_root, _rootType, _treeSize, _gigaCounter);
+        emit RootToL2(_root, _rootType, _treeSize, _historyTreeSize, _messageHistoryRoot, _messageHistoryTreeSize);
     }
 
     function _sendMessageToL2(address _l1Sender, address _target, bytes calldata _data) internal override {
