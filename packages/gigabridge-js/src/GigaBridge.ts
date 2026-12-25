@@ -116,12 +116,13 @@ export class GigaBridge {
         if (this.walletClient === undefined) throw new Error('No wallet connected')
         const txHash = await this.contract!.write.updateLeaf([value, index, leafFreshness], { account: this.walletClient.account, chain: this.walletClient.chain, ...txOpts })
         const txReceipt = await this.publicClient.waitForTransactionReceipt({ hash: txHash })
+        // only the ones of the gigaTree, other trees in GigaBridge can emit NewRoot in the same tx.
         // the last one: a stale update emits NewRoot twice, first the root with the stale leaf, then the current root again
         const newRootEvent = parseEventLogs({
             abi: gigaBridgeAbi,
             eventName: 'NewRoot',
             logs: txReceipt.logs,
-        }).at(-1)!;
+        }).filter((newRoot) => newRoot.args.treeId === BigInt(this.id!.gigaTree)).at(-1)!;
         // a bit of cheat since we shouldn't update the cache like this (Trees() should handle it)
         // but the Trees lib is horribly optimized for the scenario of syncToRoot + fullNodeMode, and this side steps it.
         // (this.trees.cache[this.id!.gigaTree].tree as LeanIMT<bigint>).update(Number(index), value)
@@ -147,16 +148,17 @@ export class GigaBridge {
         if (this.walletClient === undefined) throw new Error('No wallet connected')
         const txHash = await this.contract!.write.registerNewLeaf([value, owner, updater], { account: this.walletClient.account, chain: this.walletClient.chain, ...txOpts })
         const txReceipt = await this.publicClient.waitForTransactionReceipt({ hash: txHash })
+        // only the ones of the gigaTree, other trees in GigaBridge can emit these in the same tx
         const newRootEvent = parseEventLogs({
             abi: gigaBridgeAbi,
             eventName: 'NewRoot',
             logs: txReceipt.logs,
-        })[0];
+        }).filter((newRoot) => newRoot.args.treeId === BigInt(this.id!.gigaTree))[0];
         const newLeafEvent = parseEventLogs({
             abi: gigaBridgeAbi,
             eventName: 'NewLeaf',
             logs: txReceipt.logs,
-        })[0];
+        }).filter((newLeaf) => newLeaf.args.treeId === BigInt(this.id!.gigaTree))[0];
         // attemptFastSizeMatch: true, usually wont work, but in this case it work 99% of the time (not if some update lands in  same block as registerNewLeaf)
         // @notice syncOpts spreads FIRST, see _updateLeaf
         const tree = skipSync ? undefined : await this._syncGigaTree({ ...syncOpts, syncToRoot: newRootEvent.args.root, attemptFastSizeMatch: true })
@@ -202,7 +204,7 @@ export class GigaBridge {
             abi: gigaBridgeAbi,
             eventName: 'NewRoot',
             logs: txReceipt.logs,
-        }).filter((newRoot) => newRoot.args.size !== 0n) // filter out reset
+        }).filter((newRoot) => newRoot.args.treeId === BigInt(this.id!.syncTree) && newRoot.args.size !== 0n) // only the syncTree, and filter out reset
         // when there are gaps, you have multiple insert/insertMany/insertManyRepeated calls, emit-ing NewRoot Events
         const newRootEvent = newRootEvents[newRootEvents.length - 1]
         // @notice syncOpts spreads FIRST, see _updateLeaf

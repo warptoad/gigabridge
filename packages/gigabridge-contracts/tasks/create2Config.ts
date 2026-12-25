@@ -10,7 +10,7 @@ import type { Hex } from "viem";
 /**
  * What the tasks act on when no contract is named on the command line.
  *
- * Libraries first. GigaBridge calls all four as `public` libraries, which means they are separate
+ * Libraries first. GigaBridge calls all five as `public` libraries, which means they are separate
  * deployments whose addresses are baked into its init code, so they have to be settled before it.
  * They are published — see {@link LIBRARY_PACKAGES} — so nothing here mines or freezes them, but
  * they are still listed: somebody has to deploy them on a chain that does not have them yet, and
@@ -21,6 +21,7 @@ export const CONTRACTS = [
     "FatIMTPoseidon2WriteStorage",
     "SkinnyIMTPoseidon2Read",
     "SkinnyIMTPoseidon2WriteEvent",
+    "SkinnyIMTPoseidon2WriteStorage",
     "GigaBridge",
 ];
 

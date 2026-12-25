@@ -9,24 +9,38 @@ import {
     SkinnyIMTPoseidon2WriteEvent,
     SkinnyIMTDataEvent
 } from "@warptoad/skinny-imt.sol/poseidon2/SkinnyIMTPoseidon2WriteEvent.sol";
+import {
+    SkinnyIMTPoseidon2WriteStorage,
+    SkinnyIMTDataStorage
+} from "@warptoad/skinny-imt.sol/poseidon2/SkinnyIMTPoseidon2WriteStorage.sol";
 import {FatIMTPoseidon2Read} from "@warptoad/fat-imt.sol/poseidon2/FatIMTPoseidon2Read.sol";
 import {SkinnyIMTPoseidon2Read} from "@warptoad/skinny-imt.sol/poseidon2/SkinnyIMTPoseidon2Read.sol";
+import {LibPoseidon2Yul} from "poseidon2-evm/src/bn254/yul/LibPoseidon2Yul.sol";
 import {IGigaBridge} from "./interfaces/IGigaBridge.sol";
 
-import {SkinnyIMTReadableEvent} from "@warptoad/skinny-imt.sol/SkinnyIMTReadableEvent.sol";
+import {SkinnyIMTReadableStorage} from "@warptoad/skinny-imt.sol/SkinnyIMTReadableStorage.sol";
 import {FatIMTReadableStorage} from "@warptoad/fat-imt.sol/FatIMTReadableStorage.sol";
 import {IIMTEvents} from "@warptoad/fat-imt.sol/interfaces/IIMTEvents.sol";
 
 // NOTE: the leaf and root events (NewLeaf, RepeatedLeafs, UpdatedLeaf, NewRoot) come from fat-imt/skinny-imt, js
-// syncs from those. The only event GigaBridge emits itself is LeafRegistered.
+// syncs from those. All 3 trees emit them, the treeId in the event tells which one it is.
+// The only events GigaBridge emits itself are LeafRegistered and RootAddedToHistory.
 // TODO skinny-imt can run in memory, so tempSyncTree/syncTrees don't need to touch storage at all.
 
-contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorage, IIMTEvents {
+contract GigaBridge is IGigaBridge, SkinnyIMTReadableStorage, FatIMTReadableStorage, IIMTEvents {
+    // the last input of a history leaf, see _addRootToHistory. The names in UTF-8
+    uint256 private constant GIGA_ROOT_DOMAIN = 0x474947415f524f4f54; // "GIGA_ROOT"
+    uint256 private constant SYNC_ROOT_DOMAIN = 0x53594e435f524f4f54; // "SYNC_ROOT"
+
     FatIMTDataStorage gigaTree;
     SkinnyIMTDataEvent syncTree; // resets after each tx, will be moved into memory in future version
+    // insert only. Every root that goes in rootHistory is a leaf in here, see _addRootToHistory. So with only the
+    // newest historyRoot you can prove that any giga root or sync root existed
+    SkinnyIMTDataStorage historyTree;
 
     uint256 public gigaTreeId;
     uint256 public syncTreeId;
+    uint256 public historyTreeId;
 
     // counts the updates of the giga tree: +1 on every registerNewLeaf and updateLeaf, also when the update was stale
     // and the giga root ends where it started. Starts at 1, so 0 in rootHistory always means: not in there.
@@ -59,12 +73,13 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
     constructor() {
         gigaTreeId = FatIMTPoseidon2WriteStorage.init(gigaTree);
         syncTreeId = SkinnyIMTPoseidon2WriteEvent.init(syncTree);
+        historyTreeId = SkinnyIMTPoseidon2WriteStorage.init(historyTree);
     }
 
     function supportsInterface(bytes4 interfaceId)
         public
         view
-        override(FatIMTReadableStorage, SkinnyIMTReadableEvent)
+        override(FatIMTReadableStorage, SkinnyIMTReadableStorage)
         returns (bool)
     {
         // this calls FatIMTReadableStorage.supportsInterface(), which contains a super in it as well which then will
@@ -77,13 +92,29 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
         return gigaTree;
     }
 
+    /// @dev for getSkinnyLeaves, only the history tree stores its leaves
+    function _getSkinnyStorageTree(uint256 _treeId) internal view override returns (SkinnyIMTDataStorage storage) {
+        if (_treeId != historyTreeId) revert UnknownTreeId(_treeId);
+        return historyTree;
+    }
+
+    /// @dev for the other skinny readers (root, size, depth, side nodes), those work for both skinny trees
     function _getSkinnyEventTree(uint256 _treeId) internal view override returns (SkinnyIMTDataEvent storage) {
+        if (_treeId == historyTreeId) return historyTree.treeData;
         if (_treeId != syncTreeId) revert UnknownTreeId(_treeId);
         return syncTree;
     }
 
     function gigaRoot() public view returns (uint256) {
         return FatIMTPoseidon2Read.root(gigaTree.treeData);
+    }
+
+    function historyRoot() public view returns (uint256) {
+        return SkinnyIMTPoseidon2Read.root(historyTree.treeData);
+    }
+
+    function historyTreeSize() public view returns (uint256) {
+        return historyTree.treeData.size;
     }
 
     function registerNewLeaf(uint256 _gigaLeaf, address _owner, address _updater)
@@ -154,6 +185,11 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
      * A SYNC_ROOT never touches a giga root: it stays a giga root, and keeps the count the giga tree had it at.
      * ex: without that, anyone could make a sync tree with the leaves of an old giga root, and that old giga root
      * would look like the most recent one
+     *
+     * Every time `_root` goes in rootHistory it also goes in the history tree, as a new leaf:
+     * h(_root, _treeSize - 1, "GIGA_ROOT" or "SYNC_ROOT"). So a proof against historyRoot also proves the type of the
+     * root and its edge index (the index of its last leaf), and a leaf can not be confused with an internal node.
+     * The same root can be in there more than once. ex: the giga tree goes root A -> B -> A, that is 3 leaves
      */
     function _addRootToHistory(uint256 _root, RootType _rootType, uint256 _treeSize) internal {
         // put in gigaRoot? Yes alway put it in, even if it mean overwritting
@@ -164,6 +200,12 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
                 treeSize: uint104(_treeSize),
                 gigaCounter: gigaCounter
             });
+
+            // _treeSize is never 0: both callers for the giga tree just wrote a leaf, and an empty sync tree reverts
+            uint256 _domain = _rootType == RootType.GIGA_ROOT ? GIGA_ROOT_DOMAIN : SYNC_ROOT_DOMAIN;
+            uint256 _historyLeaf = LibPoseidon2Yul.hash_3(_root, _treeSize - 1, _domain);
+            SkinnyIMTPoseidon2WriteStorage.insert(historyTree, _historyLeaf);
+            emit RootAddedToHistory(_root, _rootType, _treeSize, historyTree.treeData.size);
         }
     }
 
@@ -171,6 +213,7 @@ contract GigaBridge is IGigaBridge, SkinnyIMTReadableEvent, FatIMTReadableStorag
         if (_leafsValues.length != _leafsIndexes.length) {
             revert LeafsLengthMismatch(_leafsValues.length, _leafsIndexes.length);
         }
+        if (_leafsValues.length == 0) revert EmptySyncTree();
 
         uint256 _nextLeafIndex = 0; // the index the next inserted leaf lands on, ex: 0 on an empty tree
         uint256 _runStart = 0; // where the run of consecutive leafs we are gathering starts in _leafsValues

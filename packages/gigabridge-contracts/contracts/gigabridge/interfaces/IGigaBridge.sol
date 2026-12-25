@@ -14,15 +14,27 @@ interface IGigaBridge {
         uint256 amountLeafs;
         uint256 creationBlock;
     }
-    /// @dev thrown by the fat/skinny tree resolvers when asked for an id that is neither tree
+    /// @dev thrown by the fat/skinny tree resolvers when asked for an id that is none of their trees
     error UnknownTreeId(uint256 treeId);
     /// @dev createNewSyncTree: `leafIndex` is not higher than the index before it, `minLeafIndex` is the lowest it
     /// could have been. ex: [3, 3] and [5, 2]
     error LeafIndexNotAscending(uint256 leafIndex, uint256 minLeafIndex);
     /// @dev createNewSyncTree: got another amount of values than indexes
     error LeafsLengthMismatch(uint256 leafsValues, uint256 leafsIndexes);
+    /// @dev createNewSyncTree: got no leaves at all, a tree without leaves has no root
+    error EmptySyncTree();
 
     event LeafRegistered(address indexed owner, address indexed updater, uint256 indexed index);
+    /**
+     * @notice a giga root or sync root went in rootHistory, and in the history tree as a leaf. The history tree emits
+     * its own NewLeaf for it too, but that one only has the hash. This one has what is in the hash
+     * @param root: the giga root or sync root
+     * @param rootType: GIGA_ROOT or SYNC_ROOT
+     * @param treeSize: amount of leaves the giga/sync tree had at `root`
+     * @param historyTreeSize: amount of leaves the history tree has with this one in it, so the leaf is at index
+     * historyTreeSize - 1. The same root can go in more than once, every time gives another event
+     */
+    event RootAddedToHistory(uint256 indexed root, RootType indexed rootType, uint256 treeSize, uint256 indexed historyTreeSize);
     //event NewSyncTree(uint256[] leafValues, uint256[] leafIndexes);
 
     // event NewRoot(uint256 indexed root, uint256 depth, RootType rootType);
@@ -51,6 +63,11 @@ interface IGigaBridge {
 
     // state
     function gigaRoot() external view returns (uint256);
+    // the root of the history tree: every giga root and sync root that went in rootHistory is a leaf in there.
+    // It is not in rootHistory itself. 0 when there are no leaves yet
+    function historyRoot() external view returns (uint256);
+    // amount of leaves in the history tree, it only goes up. Of 2 history roots the one with the higher size is newer
+    function historyTreeSize() external view returns (uint256);
     // function syncTreesData(uint256 _syncTreeIndex) external view returns (uint256 nextLeafIndex, uint256 nextPendingLeafsIndex, uint256 pendingLeafIndexLength, uint256 creationBlock);
     function indexPerOwner(uint256 _gigaIndex) external view returns (address);
     function indexPerUpdater(uint256 _gigaIndex) external view returns (address);
