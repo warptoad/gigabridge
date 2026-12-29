@@ -76,3 +76,25 @@ export interface SyncTreePinned {
     /** Same as {@link pinRoot}, but finds the root in the NewRoot events of `txHash`. */
     pinTx(txHash: Hex, opts?: EventSyncOpts): Promise<LeanIMT>
 }
+
+/** hung off `historyTree.cache` */
+export interface HistoryTreeCache {
+    /** Syncs the historyTree up to head and returns a copy of what it synced to. */
+    sync(opts?: GigaSyncOpts): Promise<LeanIMT<bigint>>
+}
+
+/** hung off `historyTree.pinned` */
+export interface HistoryTreePinned {
+    /** Syncs the historyTree up to head and moves the pin there. */
+    sync(opts?: GigaSyncOpts): Promise<LeanIMT<bigint>>
+    /**
+     * Rebuilds the historyTree as it was at `historyRoot` and pins it there.
+     * ex: the `historyRoot()` of an adapter on an L2, that one is usually older than the one on L1.
+     */
+    pinRoot(historyRoot: bigint, opts?: SyncOpts): Promise<LeanIMT>
+    /**
+     * Same as {@link pinRoot}, but finds the root in the NewRoot events of `txHash`. Works for every tx that
+     * made a giga root or sync root, those all go in the historyTree.
+     */
+    pinTx(txHash: Hex, opts?: SyncOpts): Promise<LeanIMT>
+}

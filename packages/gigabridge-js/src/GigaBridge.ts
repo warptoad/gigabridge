@@ -16,7 +16,7 @@ import type { ReadonlyLeanIMT } from "@warptoad/skinny-fat-imt-js";
 
 import { UnionOmit, WriteContractParameters } from "viem"
 import { GIGA_BRIDGE_ADDRESS, gigaBridgeAbi, poseidon2IMTHashFunc } from "./config.js";
-import { GigaTreeCache, GigaTreePinned, GigaTreeWrite, SyncTreePinned, SyncTreeWrite } from "./interfaces/IGigaBridge.js";
+import { GigaTreeCache, GigaTreePinned, GigaTreeWrite, HistoryTreeCache, HistoryTreePinned, SyncTreePinned, SyncTreeWrite } from "./interfaces/IGigaBridge.js";
 import { treeWith } from "./utils.js";
 
 export class GigaBridge {
@@ -39,16 +39,22 @@ export class GigaBridge {
             lastSynced: 0n,
             insertOnlyTree: true,
 
+        } as CachedTree,
+        historyTree: {
+            tree: new LeanIMT(this.hashFunction, []),
+            type: TREE_TYPE.SKINNY_STORAGE,
+            lastSynced: 0n,
+            insertOnlyTree: true,
         } as CachedTree
     };
-    private id?: { gigaTree: Hex, syncTree: Hex };
+    private id?: { gigaTree: Hex, syncTree: Hex, historyTree: Hex };
     /**
      * Until someone pins a root deliberately, `pinned` just follows whatever the last sync saw, so it is
      * never an empty tree next to a synced `cache`. @notice this can't be inferred from
      * `pinnedTrees.x.lastSynced === 0n`: every write syncs internally now, so the first one to run would
      * claim the pin and, having given it a real block number, freeze it there forever.
      */
-    private pinFollowsHead = { gigaTree: true, syncTree: true };
+    private pinFollowsHead = { gigaTree: true, syncTree: true, historyTree: true };
 
     constructor(publicClient: PublicClient, walletClient?: ConnectedWalletClient, address = GIGA_BRIDGE_ADDRESS) {
         this.publicClient = publicClient;
@@ -66,24 +72,29 @@ export class GigaBridge {
             })
         }
         if (this.id === undefined) {
-            const [gigaId, syncId] = await Promise.all([this.contract.read.gigaTreeId(), this.contract.read.syncTreeId()])
+            const [gigaId, syncId, historyId] = await Promise.all([this.contract.read.gigaTreeId(), this.contract.read.syncTreeId(), this.contract.read.historyTreeId()])
             this.id = {
                 gigaTree: toHex(gigaId),
-                syncTree: toHex(syncId)
+                syncTree: toHex(syncId),
+                historyTree: toHex(historyId)
             }
 
             // @notice this.id, not getGigaTreeId()/getSyncTreeId(): those call back into init() and this
             // would recurse forever. Registering the trees is also a once-per-id thing, so it belongs in here
             const chainId = await this.publicClient.getChainId()
-            const [gigaTree, syncTree] = await Promise.all([
+            const [gigaTree, syncTree, historyTree] = await Promise.all([
                 this.trees.initTree(this.id.gigaTree, chainId),
-                this.trees.initTree(this.id.syncTree, chainId)
+                this.trees.initTree(this.id.syncTree, chainId),
+                this.trees.initTree(this.id.historyTree, chainId)
             ])
             if (this.pinnedTrees.gigaTree.lastSynced === 0n) {
                 this.pinnedTrees.gigaTree = gigaTree
             }
             if (this.pinnedTrees.syncTree.lastSynced === 0n) {
                 this.pinnedTrees.syncTree = syncTree
+            }
+            if (this.pinnedTrees.historyTree.lastSynced === 0n) {
+                this.pinnedTrees.historyTree = historyTree
             }
         }
     }
@@ -96,6 +107,11 @@ export class GigaBridge {
     private async _getSyncTreeId(): Promise<Hex> {
         await this.init()
         return this.id!.syncTree
+    }
+
+    private async _getHistoryTreeId(): Promise<Hex> {
+        await this.init()
+        return this.id!.historyTree
     }
 
     connectWallet(wallet: ConnectedWalletClient) {
@@ -286,6 +302,32 @@ export class GigaBridge {
         return pinTookIt ? copyTree(syncTree.tree, this.hashFunction) : syncTree.tree
     }
 
+    private async _syncHistoryTree({ syncToRoot, updatePin = false, fullNodeMode = true, eventChunkSize, storageChunkSize }: Omit<SyncTreeOpts, "attemptFastSizeMatch"> = {}) {
+        await this.init()
+        const historyTree = (await this.trees.sync([BigInt(await this._getHistoryTreeId())], {
+            // settings
+            fullNodeMode, eventChunkSize, storageChunkSize, syncToRoot,
+            // default
+            attemptFastSizeMatch: true, // insert only, so an older tree is always the first leaves of a newer one
+            hasRepeatedLeafs: false,    // historyTree only does single inserts
+            insertOnlyTree: true,
+            autoDiscovery: false
+        }))[await this._getHistoryTreeId()]
+
+        const pinTookIt = updatePin || this.pinFollowsHead.historyTree
+        if (pinTookIt) {
+            this.pinnedTrees.historyTree = historyTree
+        }
+        // see _syncGigaTree: only copy when the pin took the one trees.sync gave us
+        return pinTookIt ? copyTree(historyTree.tree, this.hashFunction) : historyTree.tree
+    }
+
+    private async _syncPinnedHistoryTree({ pinFollowsHead = true, fullNodeMode = true, eventChunkSize, storageChunkSize }: { pinFollowsHead?: boolean, fullNodeMode?: boolean, eventChunkSize?: bigint, storageChunkSize?: bigint } = {}) {
+        // see _syncPinnedGigaTree
+        this.pinFollowsHead.historyTree = pinFollowsHead
+        return await this._syncHistoryTree({ updatePin: true, fullNodeMode, eventChunkSize, storageChunkSize })
+    }
+
     // would pinning to block number ever need to exist?
     private async _pinGigaRoot(gigaRoot: bigint, { fullNodeMode = true, eventChunkSize, storageChunkSize }: { fullNodeMode?: boolean, eventChunkSize?: bigint, storageChunkSize?: bigint } = {}) {
         await this.init()
@@ -301,6 +343,13 @@ export class GigaBridge {
         this.pinFollowsHead.syncTree = false
         const pin = await this._syncSyncTree({ updatePin: true, syncToRoot: syncRoot, eventChunkSize, storageChunkSize })
         return pin
+    }
+
+    private async _pinHistoryRoot(historyRoot: bigint, { fullNodeMode = true, eventChunkSize, storageChunkSize }: { fullNodeMode?: boolean, eventChunkSize?: bigint, storageChunkSize?: bigint } = {}) {
+        await this.init()
+        // a deliberate pin, so stop dragging it along with every sync from here on
+        this.pinFollowsHead.historyTree = false
+        return await this._syncHistoryTree({ updatePin: true, syncToRoot: historyRoot, fullNodeMode, eventChunkSize, storageChunkSize })
     }
 
     private async _pinGigaRootTx(txHash: Hex, { fullNodeMode, eventChunkSize, storageChunkSize }: { fullNodeMode?: boolean, eventChunkSize?: bigint, storageChunkSize?: bigint } = {}) {
@@ -331,6 +380,22 @@ export class GigaBridge {
         if (newRootEvents.length === 0) throw new Error(`no NewRoot events found that contains a SyncRoot in tx: ${txHash}.`)
         const syncRoot = newRootEvents[newRootEvents.length - 1].args.root
         return await this._pinSyncRoot(syncRoot, { eventChunkSize, storageChunkSize })
+    }
+
+    private async _pinHistoryRootTx(txHash: Hex, { fullNodeMode, eventChunkSize, storageChunkSize }: { fullNodeMode?: boolean, eventChunkSize?: bigint, storageChunkSize?: bigint } = {}) {
+        const [historyTreeId, receipt] = await Promise.all([
+            this._getHistoryTreeId(),
+            this.publicClient.waitForTransactionReceipt({ hash: txHash })
+        ])
+        const newRootEvents = parseEventLogs({
+            abi: gigaBridgeAbi,
+            eventName: 'NewRoot',
+            logs: receipt.logs,
+        }).filter((event) => event.args.treeId === BigInt(historyTreeId))
+        if (newRootEvents.length === 0) throw new Error(`no NewRoot events found that contains a HistoryRoot in tx: ${txHash}.`)
+        // the last one: a stale update adds 2 leaves, so it has 2 history roots
+        const historyRoot = newRootEvents[newRootEvents.length - 1].args.root
+        return await this._pinHistoryRoot(historyRoot, { fullNodeMode, eventChunkSize, storageChunkSize })
     }
 
     get gigaTree() {
@@ -426,6 +491,46 @@ export class GigaBridge {
                     throw new Error('GigaBridge object is not initialized, please do `await gigaBridge.init*()`')
                 } else {
                     return self.id!.syncTree
+                }
+            }
+        }
+    }
+
+    /**
+     * Every giga root and sync root that GigaBridge ever had is a leaf in here, insert only. It has no `write`:
+     * GigaBridge adds the leaves itself on every write to the other 2 trees.
+     * The writes of this class do not sync it, call `cache.sync()` or one of the `pinned` functions for that
+     */
+    get historyTree() {
+        const self = this
+        const notInitialized = this.id === undefined
+        if (notInitialized) console.warn('historyTree is not initialized yet, returning an empty historyTree. init(), sync() or any write does it')
+        // see gigaTree for why neither of these is a copy
+        return {
+            /** the head this instance last synced to, live, see gigaTree.cache */
+            get cache() {
+                const tree = notInitialized
+                    ? new LeanIMT(self.hashFunction, [])
+                    : self.trees.cache[self.id!.historyTree].tree as LeanIMT<bigint>
+                return treeWith<HistoryTreeCache>(tree, { sync: self._syncHistoryTree.bind(self) })
+            },
+            /** the tree as of the pinned historyRoot, stays put until the pin moves. ex: to prove against the historyRoot an L2 has */
+            get pinned() {
+                const tree = notInitialized ? new LeanIMT(self.hashFunction, []) : self.pinnedTrees.historyTree.tree
+                return treeWith<HistoryTreePinned>(tree, {
+                    sync: self._syncPinnedHistoryTree.bind(self),
+                    pinRoot: self._pinHistoryRoot.bind(self),
+                    pinTx: self._pinHistoryRootTx.bind(self),
+                })
+            },
+            get lastSync(): bigint {
+                return notInitialized ? 0n : self.trees.cache[self.id!.historyTree].lastSynced
+            },
+            get id(): Hex {
+                if (notInitialized) {
+                    throw new Error('GigaBridge object is not initialized, please do `await gigaBridge.init*()`')
+                } else {
+                    return self.id!.historyTree
                 }
             }
         }

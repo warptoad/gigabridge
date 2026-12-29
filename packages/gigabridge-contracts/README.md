@@ -11,6 +11,7 @@ solidity
 ```solidity
 import {IGigaAdapter} from "@warptoad/gigabridge-contracts/contracts/adapters/interfaces/IGigaAdapter.sol";
 import {IGigaRootReceiver} from "@warptoad/gigabridge-contracts/contracts/adapters/interfaces/IGigaRootReceiver.sol";
+import {ISyncRootReceiver} from "@warptoad/gigabridge-contracts/contracts/adapters/interfaces/ISyncRootReceiver.sol";
 ```
 
 js, abi and bytecode of every contract
@@ -18,10 +19,39 @@ js, abi and bytecode of every contract
 import { GigaBridgeArtifact, L1AdapterArtifact, MockAdapterL1Artifact } from "@warptoad/gigabridge-contracts";
 ```
 
+## the history tree
+Every giga root and sync root goes in the history tree of GigaBridge as a leaf, and that tree is insert only. The leaf is
+```
+poseidon2(root, treeSize - 1, domain)
+```
+- `treeSize`: amount of leaves the giga/sync tree had at that root
+- `domain`: `"GIGA_ROOT"` or `"SYNC_ROOT"` in UTF-8, so `0x474947415f524f4f54` or `0x53594e435f524f4f54`
+
+`RootAddedToHistory` has all of those, and `historyTreeSize`: the size of the history tree with that leaf in it. So the leaf is at index `historyTreeSize - 1`.
+
+A higher `historyTreeSize` = a newer root. `rootHistory(root)` gives it too, for the last time that root went in.
+
+The same root can go in more than once. ex: the giga tree goes root A -> B -> A, that is 3 leaves. A sync root that is a giga root already does not go in.
+
+## receive roots
+A contract gets its roots from the adapter on its own chain: `pushGigaRoot` calls `receiveGigaRoot` (IGigaRootReceiver), `pushSyncRoot` calls `receiveSyncRoot` (ISyncRootReceiver). Both have the same args:
+```solidity
+function receiveGigaRoot(
+    uint256 _gigaRoot,
+    uint256 _treeSize,
+    uint256 _historyTreeSize,       // of _gigaRoot. Higher = newer
+    uint256 _latestHistoryRoot,     // the newest one the adapter knows, also when _gigaRoot is old
+    uint256 _latestHistoryTreeSize  // of _latestHistoryRoot. Higher = newer
+) external;
+```
+Anyone can push any root the adapter knows, in any order. So only replace the root you have when the new one has a higher size, and check that `msg.sender` is your adapter.
+
+The adapter on an L2 emits `RootReceived` and `HistoryRootReceived` when something new arrives from L1. The history root comes along with every root that is sent.
+
 ## deployed at
 GigaBridge has the same address on every chain it is deployed on.
 
-sepolia: [0x0089Be8E5BCCF97dd04BE3bd3DF65e8E6040919A](https://sepolia.etherscan.io/address/0x0089Be8E5BCCF97dd04BE3bd3DF65e8E6040919A)
+sepolia: [0x00e04d3B6073b944fCa9aA8798d9Df59fDE0919A](https://sepolia.etherscan.io/address/0x00e04d3B6073b944fCa9aA8798d9Df59fDE0919A)
 
 ## install
 The tests use the source of `../gigabridge-js`, so install both.
